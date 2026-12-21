@@ -1,0 +1,12 @@
+{
+  "solution": {
+    "path": "TaskBoard.sln",
+    "projects": [
+      "src\\TaskBoard.Core\\TaskBoard.Core.csproj",
+      "src\\TaskBoard.Server\\TaskBoard.Server.csproj",
+      "src\\TaskBoard.Desktop\\TaskBoard.Desktop.csproj",
+      "tests\\TaskBoard.Core.Tests\\TaskBoard.Core.Tests.csproj",
+      "tests\\TaskBoard.Server.Tests\\TaskBoard.Server.Tests.csproj"
+    ]
+  }
+}

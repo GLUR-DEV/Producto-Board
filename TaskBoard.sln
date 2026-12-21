@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskBoard.Server", "src\Tas
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskBoard.Server.Tests", "tests\TaskBoard.Server.Tests\TaskBoard.Server.Tests.csproj", "{21A365B6-BC32-4B85-B617-6101C54D2ED6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TaskBoard.Mobile", "src\TaskBoard.Mobile\TaskBoard.Mobile.csproj", "{14231B00-2373-4674-9A8E-695B33696C8B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -87,6 +89,18 @@ Global
 		{21A365B6-BC32-4B85-B617-6101C54D2ED6}.Release|x64.Build.0 = Release|Any CPU
 		{21A365B6-BC32-4B85-B617-6101C54D2ED6}.Release|x86.ActiveCfg = Release|Any CPU
 		{21A365B6-BC32-4B85-B617-6101C54D2ED6}.Release|x86.Build.0 = Release|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Debug|x64.Build.0 = Debug|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Debug|x86.Build.0 = Debug|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Release|x64.ActiveCfg = Release|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Release|x64.Build.0 = Release|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Release|x86.ActiveCfg = Release|Any CPU
+		{14231B00-2373-4674-9A8E-695B33696C8B}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -97,5 +111,6 @@ Global
 		{E9452BF8-FCEF-486E-B280-6C7DA6EE3E1E} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{AE806A4A-7CA2-4E06-8C38-B1742368E7F7} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{21A365B6-BC32-4B85-B617-6101C54D2ED6} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{14231B00-2373-4674-9A8E-695B33696C8B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
