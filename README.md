@@ -13,6 +13,8 @@ A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 1
 - A local sync server (`TaskBoard.Server`) serves pairing, sync, and events endpoints on localhost and the device's tailnet name, so paired devices can sync the board.
 - Pairing uses a one-time code shown as XXXXX-XXXXX, valid for 5 minutes, and issues a bearer token; attempts are rate-limited.
 - Overwritten values and rejected records are logged in `sync-log.json` and kept for 30 days.
+- Sync state (cursor, last push, clock offset) is kept in `sync-state.json` on the phone.
+- A phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
@@ -92,6 +94,8 @@ The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Win
 - `src/TaskBoard.Desktop/Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
 - `src/TaskBoard.Desktop/Widgets/SmallWidgets.cs` — rounded button.
 - `src/TaskBoard.Core/SyncLog.cs` — sync log of overwritten values and rejected records, kept 30 days.
+- `src/TaskBoard.Core/SyncClient.cs` — sync client: pairing, sync loop, event stream, backoff, and sync state.
+- `src/TaskBoard.Core/SyncTransport.cs` — sync transport: `ISyncTransport`/`ITokenStore` and HTTP client to the PC's pairing, sync, ping, and events endpoints.
 - `src/TaskBoard.Server/TaskBoard.Server.csproj` — ASP.NET Core server project targeting .NET 10.
 - `src/TaskBoard.Server/Pairing.cs` — device pairing: one-time codes, bearer tokens, rate limiting, and revocation.
 - `src/TaskBoard.Server/SyncServer.cs` — `/api/v1/ping`, `/api/v1/pair`, `/api/v1/sync`, and `/api/v1/events` endpoints.

@@ -25,11 +25,11 @@ public sealed class BoardStore
     /// <summary>Arguments: whether the change came from another device, and the new version.</summary>
     public event Action<bool, long>? Changed;
 
-    public BoardStore(BoardDocument document, StoreRole role)
+    public BoardStore(BoardDocument document, StoreRole role, TimeProvider? time = null)
     {
         _doc = Copy(document);
         _role = role;
-        _clock = new HybridClock(_doc.DeviceId);
+        _clock = new HybridClock(_doc.DeviceId, time);
         foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
         {
             foreach (string s in c.Stamps.Values) _clock.Observe(s);
@@ -40,9 +40,34 @@ public sealed class BoardStore
         _clock.Observe(_doc.DailyDays.Stamp);
         _clock.Observe(_doc.DailyTime.Stamp);
         _seq = Math.Max(_seq, Math.Max(_doc.DailyDays.Seq ?? 0, _doc.DailyTime.Seq ?? 0));
+        RepairDuplicateIds(_doc.Cards);
+        RepairDuplicateIds(_doc.DailyTasks);
+    }
+
+    /// <summary>
+    /// Boards saved before v1.0.7 can hold a deleted daily copy and a live one under one id.
+    /// The deletion keeps the id; the live card gets a new one, derived so every load agrees.
+    /// </summary>
+    private void RepairDuplicateIds(List<CardRecord> list)
+    {
+        foreach (var same in list.GroupBy(c => c.Id).Where(g => g.Count() > 1).ToList())
+        {
+            var ordered = same.OrderBy(c => c.Deleted is null).ThenByDescending(c => c.Deleted, StringComparer.Ordinal)
+                .ToList();
+            foreach (var extra in ordered.Skip(1))
+            {
+                if (extra.Deleted is not null) { list.Remove(extra); continue; }
+                byte[] key = System.Text.Encoding.UTF8.GetBytes($"{extra.Id}{extra.Stamps.GetValueOrDefault("title")}");
+                extra.Id = new Guid(System.Security.Cryptography.SHA256.HashData(key).AsSpan(0, 16));
+                extra.Seq = ++_seq;
+            }
+        }
     }
 
     public static BoardDocument CreateEmpty() => new() { DeviceId = Guid.NewGuid().ToString("N")[..8] };
+
+    /// <summary>Phone only: take the PC's time, so a wrong phone clock does not decide conflicts.</summary>
+    public void CorrectClock(DateTimeOffset serverUtc) => _clock.CorrectTo(serverUtc);
 
     public long Version { get { lock (_gate) return _version; } }
     public BoardDocument Snapshot() { lock (_gate) return Copy(_doc); }
@@ -106,6 +131,7 @@ public sealed class BoardStore
         foreach (var task in tasks)
         {
             var card = Copy(task);
+            card.Id = Guid.NewGuid();
             (card.DueDate, card.IsSameDay, card.Status, card.CompletedDate, card.DailySourceId) =
                 (today, true, CardStatus.Todo, null, task.Id);
             Insert(_doc.Cards, card);
