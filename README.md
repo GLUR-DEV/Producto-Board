@@ -70,6 +70,8 @@ dotnet build src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
 The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Windows Forms. It also sets `EnableWindowsTargeting` so it can be built on non-Windows machines for CI. The default font is Segoe UI, 9pt, and high DPI mode is system aware.
 
 ## Project structure
+- `src/TaskBoard.Core/BoardMerger.cs` — merges local and incoming board documents, resolving field conflicts by timestamp and logging overwrites.
+- `src/TaskBoard.Core/SortRules.cs` — shared sort order for card columns and daily tasks.
 - `src/TaskBoard.Desktop/Models/ResourceLink.cs` — resource links: web links and file or folder paths, validation and opening.
 - `src/TaskBoard.Desktop/Models/TaskItem.cs` — card data model, priority and status enums, JSON save/load, and sample data.
 - `src/TaskBoard.Desktop/Program.cs` — application entry point that starts `MainForm`.
