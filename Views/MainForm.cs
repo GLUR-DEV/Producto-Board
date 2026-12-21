@@ -1,3 +1,4 @@
+using System.Security;
 using System.Text.Json;
 using TaskBoard.Models;
 using TaskBoard.Widgets;
@@ -19,6 +20,8 @@ internal sealed class MainForm : Form
     private readonly ToolStripStatusLabel _message = new("Ready");
     private readonly ToolStripStatusLabel _counts = new();
     private readonly ContextMenuStrip _cardMenu = new();
+    private readonly AppSettings _settings = AppSettings.Load();
+    private NotifyIcon? _trayIcon;
 
     private ToolStripMenuItem _editItem = null!;
     private ToolStripMenuItem _deleteItem = null!;
@@ -26,6 +29,7 @@ internal sealed class MainForm : Form
     private TaskItem? _selected;
     private string? _filePath;
     private bool _dirty;
+    private bool _exiting;    // true while File > Exit / tray Exit is closing the window
 
     public MainForm()
     {
@@ -66,6 +70,7 @@ internal sealed class MainForm : Form
 
         BuildMenu();
         BuildStatusBar();
+        BuildTrayIcon();
 
         // Fill first, then the edge-docked strips.
         Controls.Add(body);
@@ -91,13 +96,15 @@ internal sealed class MainForm : Form
     private void BuildMenu()
     {
         var file = new ToolStripMenuItem("&File");
-        var exit = MakeItem("E&xit", Keys.None, (_, _) => Close());
+        var exit = MakeItem("E&xit", Keys.None, (_, _) => ExitApp());
         exit.ShortcutKeyDisplayString = "Alt+F4";
         file.DropDownItems.AddRange(new ToolStripItem[]
         {
             MakeItem("&New card", Keys.Control | Keys.N, (_, _) => AddCard()),
             MakeItem("&Save", Keys.Control | Keys.S, (_, _) => Save()),
             MakeItem("&Open...", Keys.Control | Keys.O, (_, _) => OpenBoard()),
+            new ToolStripSeparator(),
+            MakeItem("Se&ttings...", Keys.None, (_, _) => ShowSettings()),
             new ToolStripSeparator(),
             exit
         });
@@ -236,18 +243,21 @@ internal sealed class MainForm : Form
 
     private void AddCard()
     {
-        using var dialog = new CardEditorForm(null);
+        using var dialog = new CardEditorForm(null, KnownCategories());
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
         var item = new TaskItem
         {
             Title = dialog.CardTitle,
+            Category = dialog.CardCategory,
             Description = dialog.CardDescription,
+            GitHub = dialog.CardGitHub,
             DueDate = dialog.CardDueDate,
             Priority = dialog.CardPriority,
             Status = CardStatus.Todo
         };
         _cards.Add(item);
+        RememberCategory(item.Category);
         _selected = item;
         MarkDirty($"Added \"{item.Title}\" to TODO");
         RefreshBoard();
@@ -257,13 +267,16 @@ internal sealed class MainForm : Form
     {
         if (_selected is null) return;
 
-        using var dialog = new CardEditorForm(_selected);
+        using var dialog = new CardEditorForm(_selected, KnownCategories());
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
         _selected.Title = dialog.CardTitle;
+        _selected.Category = dialog.CardCategory;
         _selected.Description = dialog.CardDescription;
+        _selected.GitHub = dialog.CardGitHub;
         _selected.DueDate = dialog.CardDueDate;
         _selected.Priority = dialog.CardPriority;
+        RememberCategory(_selected.Category);
         MarkDirty($"Updated \"{_selected.Title}\"");
         RefreshBoard();
     }
@@ -391,15 +404,138 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        // Closing with X (or Alt+F4) hides the app in the tray when that setting is on.
+        // File > Exit, the tray menu's Exit, and Windows shutting down always really close it.
+        if (!e.Cancel && !_exiting && _settings.MinimizeToTray && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            HideToTray();
+            base.OnFormClosing(e);
+            return;
+        }
+
         if (!e.Cancel && !ConfirmDiscardChanges())
             e.Cancel = true;
         base.OnFormClosing(e);
     }
 
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+        base.OnFormClosed(e);
+    }
+
+    /// <summary>File > Exit: always quits, whatever the tray setting is.</summary>
+    private void ExitApp()
+    {
+        _exiting = true;
+        Close();
+        _exiting = false;      // still running if the user cancelled the "save changes?" prompt
+    }
+
+    // ---- Tray icon ----------------------------------------------------------
+
+    private void BuildTrayIcon()
+    {
+        var menu = new ContextMenuStrip { ShowImageMargin = false };
+        menu.Items.Add(MakeItem("&Open Task Board", Keys.None, (_, _) => RestoreFromTray()));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(MakeItem("E&xit", Keys.None, (_, _) =>
+        {
+            RestoreFromTray();
+            ExitApp();
+        }));
+
+        _trayIcon = new NotifyIcon
+        {
+            Text = "Task Board",
+            Icon = LoadTrayIcon(),
+            ContextMenuStrip = menu,
+            Visible = false
+        };
+        _trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) RestoreFromTray();
+        };
+    }
+
+    private static Icon LoadTrayIcon()
+    {
+        try
+        {
+            if (Environment.ProcessPath is { } path && Icon.ExtractAssociatedIcon(path) is { } icon)
+                return icon;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+        }
+        return SystemIcons.Application;
+    }
+
+    private void HideToTray()
+    {
+        if (_trayIcon is not null) _trayIcon.Visible = true;
+        Hide();
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+        if (_trayIcon is not null) _trayIcon.Visible = false;
+    }
+
+    // ---- Settings and categories --------------------------------------------
+
+    private void ShowSettings()
+    {
+        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            if (dialog.RunOnStartup != StartupRegistration.IsEnabled())
+                StartupRegistration.SetEnabled(dialog.RunOnStartup);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException
+                                       or InvalidOperationException)
+        {
+            MessageBox.Show(this, $"Could not change the startup setting.\n\n{ex.Message}", "Task Board",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        _settings.MinimizeToTray = dialog.MinimizeToTray;
+        if (_settings.TrySave())
+            _message.Text = "Settings saved";
+        else
+            MessageBox.Show(this, "Could not save the settings file.", "Task Board",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+
+    /// <summary>Remembered categories plus every category used on the current board.</summary>
+    private IEnumerable<string> KnownCategories() =>
+        _settings.Categories
+            .Concat(_cards.Select(c => c.Category))
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase);
+
+    private void RememberCategory(string category)
+    {
+        if (_settings.RememberCategory(category))
+            _settings.TrySave();
+    }
+
     private void ShowAbout()
     {
         MessageBox.Show(this,
-            "Task Board\n\nA three column task board (TODO, DOING, DONE) built with Windows Forms on .NET 10.",
+            $"Task Board {typeof(MainForm).Assembly.GetName().Version?.ToString(3)}\n\nA three column task board (TODO, DOING, DONE) built with Windows Forms on .NET 10.",
             "About Task Board", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 }

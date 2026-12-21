@@ -7,14 +7,16 @@ namespace TaskBoard.Views;
 internal sealed class CardEditorForm : Form
 {
     private readonly TextBox _title = new();
+    private readonly ComboBox _category = new();
     private readonly TextBox _description = new();
+    private readonly TextBox _gitHub = new();
     private readonly DateTimePicker _due = new();
     private readonly ComboBox _priority = new();
     private readonly Label _error = new();
     private readonly RoundedButton _save = new();
     private readonly RoundedButton _cancel = new();
 
-    public CardEditorForm(TaskItem? existing)
+    public CardEditorForm(TaskItem? existing, IEnumerable<string> categories)
     {
         Text = existing is null ? "New card" : "Edit card";
         AutoScaleMode = AutoScaleMode.None;
@@ -25,7 +27,7 @@ internal sealed class CardEditorForm : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Theme.Window;
         ForeColor = Theme.Text;
-        ClientSize = new Size(Dp(420), Dp(376));
+        ClientSize = new Size(Dp(420), Dp(470));
 
         // Inputs
         StyleText(_title);
@@ -33,12 +35,37 @@ internal sealed class CardEditorForm : Form
         _title.Text = existing?.Title ?? "";
         _title.TextChanged += (_, _) => _error.Text = "";
 
+        // Category: pick one of the remembered categories or type a new one.
+        _category.DropDownStyle = ComboBoxStyle.DropDown;
+        _category.FlatStyle = FlatStyle.Flat;
+        _category.BackColor = Theme.Field;
+        _category.ForeColor = Theme.Text;
+        _category.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _category.Margin = new Padding(0, 0, 0, Dp(10));
+        _category.MaxLength = 30;
+        _category.Items.AddRange(categories
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase)
+            .Cast<object>()
+            .ToArray());
+        _category.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+        _category.AutoCompleteSource = AutoCompleteSource.ListItems;
+        _category.Text = existing?.Category ?? "";
+        _category.TextChanged += (_, _) => _error.Text = "";
+
         StyleText(_description);
         _description.Multiline = true;
         _description.AcceptsReturn = true;
         _description.ScrollBars = ScrollBars.Vertical;
         _description.Dock = DockStyle.Fill;
         _description.Text = existing?.Description ?? "";
+
+        StyleText(_gitHub);
+        _gitHub.MaxLength = 140;
+        _gitHub.PlaceholderText = "owner/repo";
+        _gitHub.Text = existing?.GitHub ?? "";
+        _gitHub.TextChanged += (_, _) => _error.Text = "";
 
         _due.Format = DateTimePickerFormat.Custom;
         _due.CustomFormat = "dd MMM yyyy";
@@ -55,7 +82,7 @@ internal sealed class CardEditorForm : Form
         _priority.BackColor = Theme.Field;
         _priority.ForeColor = Theme.Text;
         _priority.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        _priority.Margin = Padding.Empty;
+        _priority.Margin = new Padding(Dp(8), 0, 0, 0);
         _priority.Items.AddRange(new object[] { Priority.High, Priority.Medium, Priority.Low });
         _priority.SelectedItem = existing?.Priority ?? Priority.Medium;
 
@@ -99,34 +126,39 @@ internal sealed class CardEditorForm : Form
         pair.Controls.Add(MakeLabel("Due date", new Padding(0, 0, 0, Dp(4))), 0, 0);
         pair.Controls.Add(MakeLabel("Priority", new Padding(Dp(8), 0, 0, Dp(4))), 1, 0);
         pair.Controls.Add(_due, 0, 1);
-        _priority.Margin = new Padding(Dp(8), 0, 0, 0);
         pair.Controls.Add(_priority, 1, 1);
 
-        // Layout
+        // Layout: Title, Category, Description, GitHub, Due date + Priority, error, buttons
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 7,
+            RowCount = 11,
             Padding = new Padding(Dp(18)),
             BackColor = Theme.Window
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, Dp(96)));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        for (int row = 0; row < 11; row++)
+        {
+            root.RowStyles.Add(row switch
+            {
+                5 => new RowStyle(SizeType.Absolute, Dp(96)),
+                10 => new RowStyle(SizeType.Percent, 100),
+                _ => new RowStyle(SizeType.AutoSize)
+            });
+        }
 
         root.Controls.Add(MakeLabel("Title", new Padding(0, 0, 0, Dp(4))), 0, 0);
         root.Controls.Add(_title, 0, 1);
-        root.Controls.Add(MakeLabel("Description", new Padding(0, 0, 0, Dp(4))), 0, 2);
-        root.Controls.Add(_description, 0, 3);
-        root.Controls.Add(pair, 0, 4);
-        root.Controls.Add(_error, 0, 5);
-        root.Controls.Add(buttons, 0, 6);
+        root.Controls.Add(MakeLabel("Category", new Padding(0, 0, 0, Dp(4))), 0, 2);
+        root.Controls.Add(_category, 0, 3);
+        root.Controls.Add(MakeLabel("Description", new Padding(0, 0, 0, Dp(4))), 0, 4);
+        root.Controls.Add(_description, 0, 5);
+        root.Controls.Add(MakeLabel("GitHub (optional)", new Padding(0, 0, 0, Dp(4))), 0, 6);
+        root.Controls.Add(_gitHub, 0, 7);
+        root.Controls.Add(pair, 0, 8);
+        root.Controls.Add(_error, 0, 9);
+        root.Controls.Add(buttons, 0, 10);
         Controls.Add(root);
 
         AcceptButton = _save;
@@ -134,7 +166,9 @@ internal sealed class CardEditorForm : Form
     }
 
     public string CardTitle => _title.Text.Trim();
+    public string CardCategory => _category.Text.Trim();
     public string CardDescription => _description.Text.Trim();
+    public string CardGitHub => _gitHub.Text.Trim();
     public DateTime CardDueDate => _due.Value.Date;
     public Priority CardPriority => _priority.SelectedItem is Priority p ? p : Priority.Medium;
 
@@ -168,6 +202,18 @@ internal sealed class CardEditorForm : Form
             _title.Focus();
             return;
         }
+        if (string.IsNullOrWhiteSpace(_category.Text))
+        {
+            _error.Text = "Please choose or type a category.";
+            _category.Focus();
+            return;
+        }
+        if (CardGitHub.Length > 0 && !GitHubRepo.IsValid(CardGitHub))
+        {
+            _error.Text = "GitHub must look like owner/repo (for example dotnet/winforms).";
+            _gitHub.Focus();
+            return;
+        }
         DialogResult = DialogResult.OK;
     }
 
@@ -175,6 +221,7 @@ internal sealed class CardEditorForm : Form
     {
         base.OnHandleCreated(e);
         Theme.ApplyDarkTitleBar(Handle);
+        Theme.ApplyControlTheme(_category, "DarkMode_CFD");
         Theme.ApplyControlTheme(_priority, "DarkMode_CFD");
         Theme.ApplyControlTheme(_description, "DarkMode_Explorer");
     }

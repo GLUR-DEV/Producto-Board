@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using TaskBoard.Models;
 
 namespace TaskBoard.Widgets;
@@ -136,7 +137,7 @@ internal sealed class ColumnPanel : Control
 
             // Widths decide the heights, and the heights decide whether a scrollbar appears
             // (which changes the width), so repeat until the width is stable.
-            for (int pass = 0; pass < 3; pass++)
+            for (int pass = 0; pass < 5; pass++)
             {
                 width = Math.Max(0, _host.ClientSize.Width);
                 int total = 0;
@@ -286,13 +287,32 @@ internal sealed class ColumnPanel : Control
 
     // ---- Scrolling host -----------------------------------------------------
 
+    /// <summary>Scrolls vertically only: it never shows a horizontal scrollbar.</summary>
     private sealed class CardHost : Panel
     {
+        private const int WM_NCCALCSIZE = 0x0083;
+        private const int SB_HORZ = 0;
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowScrollBar(IntPtr hWnd, int bar, bool show);
+
         public CardHost()
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
+            AutoScroll = false;
+            HorizontalScroll.Enabled = false;
+            HorizontalScroll.Visible = false;
+            HorizontalScroll.Maximum = 0;
             AutoScroll = true;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            // Windows recalculates the scrollbars on this message; keep the horizontal one hidden.
+            if (m.Msg == WM_NCCALCSIZE && IsHandleCreated)
+                ShowScrollBar(Handle, SB_HORZ, false);
+            base.WndProc(ref m);
         }
     }
 

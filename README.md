@@ -3,12 +3,13 @@
 A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 10.
 
 ## Features
-- Create, edit, and delete cards with title, description, due date, and priority.
+- Create, edit, and delete cards with title, category, description, GitHub link, due date, and priority.
 - Drag cards between TODO, DOING, and DONE columns or reorder them within a column.
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - Save and open boards as indented JSON files.
 - Shows sample cards on first launch.
 - Dark theme with a custom title bar and dark scrollbars.
+- Click a card's GitHub link to open its repository in the browser.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
@@ -41,16 +42,16 @@ Choose File > Save or press Ctrl+S. If no file has been chosen yet, a save dialo
 Choose File > Open or press Ctrl+O. If you have unsaved changes, you are asked to save them first. Select a JSON board file. The columns and cards are reloaded.
 
 ### Exit
-Choose File > Exit or press Alt+F4. Unsaved changes prompt a save dialog.
+Choose File > Exit to always quit the app. Unsaved changes prompt a save dialog. Closing the window with the close button or Alt+F4 hides the app in the tray instead when "Minimize to tray" is on; reopen it from the tray icon.
 
 ### View
 Choose View > Status bar to show or hide the status bar at the bottom of the window.
 
 ### Help
-Choose Help > About to show the application description.
+Choose Help > About to show the application version and description.
 
 ## Settings
-The only user setting is the status bar visibility, toggled from View > Status bar. It is shown by default and is not saved between sessions.
+Choose File > Settings to open the settings dialog. It lets you turn "Run on startup" on or off and choose whether closing the window hides the app in the tray ("Minimize to tray"). The app remembers categories you use and offers them in the card editor. The status bar is toggled from View > Status bar; it is shown by default and is not saved between sessions.
 
 ## Development
 

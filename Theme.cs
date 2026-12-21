@@ -58,6 +58,7 @@ internal static class Theme
 
     // Fonts (shared for the lifetime of the app)
     public static readonly Font Body = new("Segoe UI", 9f);
+    public static readonly Font BodyUnderline = new("Segoe UI", 9f, FontStyle.Underline);
     public static readonly Font CardTitle = new("Segoe UI Semibold", 9f);
     public static readonly Font Header = new("Segoe UI Semibold", 9f);
     public static readonly Font Small = new("Segoe UI", 8f);
