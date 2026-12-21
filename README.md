@@ -38,7 +38,7 @@ Select a card and press Delete, or right-click it and choose Delete card. Confir
 Drag a card to another column or to a new position in the same column. A dashed "Drop card here" slot shows where it will land. Moving a card into DONE records today's date as the completed date; moving it out clears the completed date.
 
 ### Save the board
-Choose File > Save or press Ctrl+S. If no file has been chosen yet, a save dialog opens with the name `board.json`. The board is written as indented JSON. The window title shows an asterisk while changes are unsaved.
+Choose File > Save or press Ctrl+S. If no file has been chosen yet, a save dialog opens with the name `board.json`. The board is written as indented JSON. The window title shows an asterisk while changes are unsaved. The board is also saved automatically 500 ms after the last change; after a save failure it retries every 30 s.
 
 ### Open a board
 Choose File > Open or press Ctrl+O. If you have unsaved changes, you are asked to save them first. Select a JSON board file. The columns and cards are reloaded.

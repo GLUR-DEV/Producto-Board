@@ -1,0 +1,255 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace TaskBoard.Core;
+
+public enum StoreRole { Hub, Client }
+
+/// <summary>The one owner of the board. Thread safe; Changed is raised outside the lock.</summary>
+public sealed class BoardStore
+{
+    private static readonly Dictionary<string, string[]> Fields = new()
+    {
+        ["title"] = new[] { "Title" }, ["description"] = new[] { "Description" },
+        ["category"] = new[] { "Category" }, ["resources"] = new[] { "Resources" },
+        ["gitHub"] = new[] { "GitHub" }, ["due"] = new[] { "DueDate", "IsSameDay" },
+        ["priority"] = new[] { "Priority" }, ["status"] = new[] { "Status", "CompletedDate" },
+    };
+
+    private readonly object _gate = new();
+    private readonly StoreRole _role;
+    private readonly HybridClock _clock;
+    private BoardDocument _doc;
+    private long _seq, _version;
+
+    /// <summary>Arguments: whether the change came from another device, and the new version.</summary>
+    public event Action<bool, long>? Changed;
+
+    public BoardStore(BoardDocument document, StoreRole role)
+    {
+        _doc = Copy(document);
+        _role = role;
+        _clock = new HybridClock(_doc.DeviceId);
+        foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
+        {
+            foreach (string s in c.Stamps.Values) _clock.Observe(s);
+            _clock.Observe(c.Deleted);
+            _seq = Math.Max(_seq, c.Seq ?? 0);
+        }
+        foreach (var c in _doc.Categories) { _clock.Observe(c.Stamp); _seq = Math.Max(_seq, c.Seq ?? 0); }
+        _clock.Observe(_doc.DailyDays.Stamp);
+        _clock.Observe(_doc.DailyTime.Stamp);
+        _seq = Math.Max(_seq, Math.Max(_doc.DailyDays.Seq ?? 0, _doc.DailyTime.Seq ?? 0));
+    }
+
+    public static BoardDocument CreateEmpty() => new() { DeviceId = Guid.NewGuid().ToString("N")[..8] };
+
+    public long Version { get { lock (_gate) return _version; } }
+    public BoardDocument Snapshot() { lock (_gate) return Copy(_doc); }
+    public string ToJson() { lock (_gate) return BoardSerializer.Serialize(_doc); }
+
+    public Guid AddCard(CardRecord card) => Add(card, false);
+    public Guid AddDaily(CardRecord task) => Add(task, true);
+
+    /// <summary>Stamps only what differs from the snapshot. False if the card was deleted meanwhile.</summary>
+    public bool Update(CardRecord snapshot, CardRecord edited, bool daily = false)
+    {
+        bool alive = false;
+        Commit(() =>
+        {
+            var list = daily ? _doc.DailyTasks : _doc.Cards;
+            int i = list.FindIndex(c => c.Id == snapshot.Id && c.Deleted is null);
+            if (i < 0) return false;
+            alive = true;
+            JsonObject Node(CardRecord c) => JsonSerializer.SerializeToNode(c)!.AsObject();
+            JsonObject before = Node(snapshot), after = Node(edited), current = Node(list[i]);
+            var stamped = new List<string>();
+            foreach (var (group, names) in Fields)
+            {
+                if (names.All(n => JsonNode.DeepEquals(before[n], after[n]))) continue;
+                foreach (string n in names) current[n] = after[n]?.DeepClone();
+                stamped.Add(group);
+            }
+            if (stamped.Count == 0) return false;
+            var next = current.Deserialize<CardRecord>()!;
+            Limits.Apply(next);
+            foreach (string group in stamped) next.Stamps[group] = _clock.Next();
+            next.Seq = ++_seq;
+            list[i] = next;
+            return true;
+        });
+        return alive;
+    }
+
+    public void SetStatus(Guid id, CardStatus status, DateOnly today) => Commit(() =>
+    {
+        var card = _doc.Cards.Find(c => c.Id == id && c.Deleted is null);
+        if (card is null || card.Status == status) return false;
+        card.Status = status;
+        card.CompletedDate = status == CardStatus.Done ? today : null;
+        card.Stamps["status"] = _clock.Next();
+        card.Seq = ++_seq;
+        return true;
+    });
+
+    public void Delete(Guid id, bool daily = false) =>
+        Commit(() => Tombstone(daily ? _doc.DailyTasks : _doc.Cards, id));
+
+    /// <summary>The daily run: removes the old copies in every column and adds fresh ones.</summary>
+    public void ReplaceDailyCopies(DateOnly today) => Commit(() =>
+    {
+        var tasks = _doc.DailyTasks.Where(t => t.Deleted is null).ToList();
+        var ids = tasks.Select(t => t.Id).ToHashSet();
+        var old = _doc.Cards.Where(c => c.Deleted is null && c.DailySourceId is Guid s && ids.Contains(s))
+            .Select(c => c.Id).ToList();
+        foreach (var id in old) Tombstone(_doc.Cards, id);
+        foreach (var task in tasks)
+        {
+            var card = Copy(task);
+            (card.DueDate, card.IsSameDay, card.Status, card.CompletedDate, card.DailySourceId) =
+                (today, true, CardStatus.Todo, null, task.Id);
+            Insert(_doc.Cards, card);
+        }
+        return tasks.Count > 0;
+    });
+
+    public void SetSchedule(IEnumerable<DayOfWeek> days, string time) => Commit(() =>
+    {
+        var list = days.Distinct().Order().ToList();
+        bool changed = false;
+        if (_doc.DailyDays.Value is not { } old || !old.SequenceEqual(list))
+        {
+            _doc.DailyDays = new() { Value = list, Stamp = _clock.Next(), Seq = ++_seq };
+            changed = true;
+        }
+        if (_doc.DailyTime.Value != time)
+        {
+            _doc.DailyTime = new() { Value = time, Stamp = _clock.Next(), Seq = ++_seq };
+            changed = true;
+        }
+        return changed;
+    });
+
+    public void AddCategory(string name) => Commit(() => SetCategory(name, false));
+    public void RemoveCategory(string name) => Commit(() => SetCategory(name, true));
+
+    /// <summary>File > Import. Cards and daily tasks arrive as copies; the schedule replaces yours.</summary>
+    public void Import(BoardDocument file, bool cards, bool dailyTasks, bool schedule)
+    {
+        Commit(() =>
+        {
+            var newIds = new Dictionary<Guid, Guid>();
+            if (dailyTasks)
+                foreach (var task in file.DailyTasks.Where(t => t.Deleted is null))
+                {
+                    var copy = Copy(task);
+                    copy.Id = Guid.NewGuid();
+                    newIds[task.Id] = copy.Id;
+                    Insert(_doc.DailyTasks, copy);
+                    SetCategory(copy.Category, false);
+                }
+            if (cards)
+                foreach (var source in file.Cards.Where(c => c.Deleted is null))
+                {
+                    var card = Copy(source);
+                    card.Id = Guid.NewGuid();
+                    if (card.DailySourceId is Guid old)
+                        card.DailySourceId = newIds.TryGetValue(old, out var id) ? id
+                            : _doc.DailyTasks.Any(t => t.Id == old && t.Deleted is null) ? old : null;
+                    Insert(_doc.Cards, card);
+                    SetCategory(card.Category, false);
+                }
+            return cards || dailyTasks;
+        });
+        if (schedule && file.DailyDays.Value is { } days && file.DailyTime.Value is { } time)
+            SetSchedule(days, time);
+    }
+
+    public List<Overwrite> MergeFrom(BoardDocument incoming)
+    {
+        var log = new List<Overwrite>();
+        Commit(() =>
+        {
+            var result = BoardMerger.Merge(_doc, incoming);
+            _doc = result.Document;
+            log = result.Log;
+            foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
+            {
+                foreach (string s in c.Stamps.Values) _clock.Observe(s);
+                if (_role == StoreRole.Hub && result.Changed.Contains(c)) c.Seq = ++_seq;
+            }
+            foreach (var c in _doc.Categories)
+            {
+                _clock.Observe(c.Stamp);
+                if (_role == StoreRole.Hub && result.Changed.Contains(c)) c.Seq = ++_seq;
+            }
+            _clock.Observe(_doc.DailyDays.Stamp);
+            _clock.Observe(_doc.DailyTime.Stamp);
+            if (_role == StoreRole.Hub && result.Changed.Contains(_doc.DailyDays)) _doc.DailyDays.Seq = ++_seq;
+            if (_role == StoreRole.Hub && result.Changed.Contains(_doc.DailyTime)) _doc.DailyTime.Seq = ++_seq;
+            return result.Changed.Count > 0;
+        }, remote: true);
+        return log;
+    }
+
+    public BoardDocument GetChangesSince(long seq)
+    {
+        var all = Snapshot();
+        all.Cards.RemoveAll(c => !(c.Seq > seq));
+        all.DailyTasks.RemoveAll(c => !(c.Seq > seq));
+        all.Categories.RemoveAll(c => !(c.Seq > seq));
+        if (!(all.DailyDays.Seq > seq)) all.DailyDays = new();
+        if (!(all.DailyTime.Seq > seq)) all.DailyTime = new();
+        return all;
+    }
+
+    private static T Copy<T>(T value) =>
+        JsonSerializer.Deserialize<T>(JsonSerializer.SerializeToUtf8Bytes(value))!;
+
+    private void Commit(Func<bool> change, bool remote = false)
+    {
+        long version;
+        lock (_gate)
+        {
+            if (!change()) return;
+            version = ++_version;
+        }
+        Changed?.Invoke(remote, version);
+    }
+
+    private Guid Add(CardRecord source, bool daily)
+    {
+        var card = Copy(source);
+        card.Id = Guid.NewGuid();
+        Commit(() => { Insert(daily ? _doc.DailyTasks : _doc.Cards, card); return true; });
+        return card.Id;
+    }
+
+    private void Insert(List<CardRecord> list, CardRecord card)
+    {
+        card.Deleted = null;
+        Limits.Apply(card);
+        card.Stamps = CardRecord.Groups.ToDictionary(g => g, _ => _clock.Next());
+        card.Seq = ++_seq;
+        list.Add(card);
+    }
+
+    private bool Tombstone(List<CardRecord> list, Guid id)
+    {
+        int i = list.FindIndex(c => c.Id == id && c.Deleted is null);
+        if (i < 0) return false;
+        list[i] = new() { Id = id, Deleted = _clock.Next(), Seq = ++_seq };
+        return true;
+    }
+
+    private bool SetCategory(string name, bool removed)
+    {
+        name = Limits.Cut(name.Trim(), Limits.Category);
+        if (name.Length == 0) return false;
+        int i = _doc.Categories.FindIndex(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0 ? _doc.Categories[i].Removed == removed : removed) return false;
+        var next = new CategoryRecord { Name = name, Removed = removed, Stamp = _clock.Next(), Seq = ++_seq };
+        if (i >= 0) _doc.Categories[i] = next; else _doc.Categories.Add(next);
+        return true;
+    }
+}
