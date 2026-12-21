@@ -210,7 +210,8 @@ internal sealed class CardControl : Control
 
     private bool HasValidLink => GitHubRepo.IsValid(Item.GitHub.Trim());
 
-    private bool ResourceIsValid(int index) => ResourceLinks.IsValidUrl(Item.Resources[index].Url.Trim());
+    /// <summary>True when the resource is a web link or a file/folder path (only the text is checked, never the disk).</summary>
+    private bool ResourceIsValid(int index) => ResourceLinks.IsValidTarget(Item.Resources[index].Url);
 
     /// <summary>The clickable part under the point (a GitHub link only counts when it is valid).</summary>
     private Target HitTest(Point point)
@@ -397,8 +398,7 @@ internal sealed class CardControl : Control
                 ToggleLinks();
                 break;
             case Part.Resource:
-                if (!ResourceLinks.TryOpen(Item.Resources[target.Index].Url))
-                    ShowOpenFailed();
+                OpenResource(Item.Resources[target.Index].Url);
                 break;
             case Part.GitHub:
                 if (!GitHubRepo.TryOpen(Item.GitHub.Trim()))
@@ -407,9 +407,34 @@ internal sealed class CardControl : Control
         }
     }
 
-    private void ShowOpenFailed() =>
-        MessageBox.Show(FindForm(), "Could not open the link in your browser.", "Task Board",
-            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    private void ShowOpenFailed(string message = "Could not open the link in your browser.") =>
+        MessageBox.Show(FindForm(), message, "Task Board", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+    /// <summary>
+    /// Opens a resource. A file or folder that no longer exists is only reported here, when it is clicked,
+    /// and a program or script is run only after the person confirms.
+    /// </summary>
+    private void OpenResource(string value)
+    {
+        switch (ResourceLinks.TryOpen(value, ConfirmProgram))
+        {
+            case OpenResult.NotFound:
+                ShowOpenFailed("This file or folder could not be found:\n\n" + ResourceLinks.Clean(value) +
+                               "\n\nIt may have been moved, renamed or deleted, or its drive may not be connected.");
+                break;
+            case OpenResult.Failed:
+                ShowOpenFailed(ResourceLinks.IsPath(value)
+                    ? "Windows could not open this file or folder:\n\n" + ResourceLinks.Clean(value)
+                    : "Could not open the link in your browser.");
+                break;
+        }
+    }
+
+    private bool ConfirmProgram(string path) =>
+        MessageBox.Show(FindForm(),
+            "This will run a program or script:\n\n" + path + "\n\nOnly continue if you trust it. Run it?",
+            "Task Board", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
+        == DialogResult.Yes;
 
     /// <summary>The +N button: show every resource link, or go back to just the first.</summary>
     private void ToggleLinks()

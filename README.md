@@ -3,13 +3,13 @@
 A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 10.
 
 ## Features
-- Create, edit, and delete cards with title, category, description, resource links (up to 3), GitHub link, due date, and priority.
+- Create, edit, and delete cards with title, category, description, resource links (up to 5), GitHub link, due date, and priority.
 - Drag cards between TODO, DOING, and DONE columns or reorder them within a column.
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - Save and open boards as indented JSON files.
 - Shows sample cards on first launch.
 - Dark theme with a custom title bar and dark scrollbars.
-- Click a card's GitHub link or resource links to open them in the browser.
+- Click a card's GitHub link or resource links to open them (web links in the browser, files and folders with their default app; programs ask for confirmation first).
 - A card can be a "same day / daily" card: due the day it is created, shown as "Due today".
 - Daily tasks: cards on a schedule you set are copied into TODO each run; older copies are removed first.
 
@@ -70,6 +70,7 @@ dotnet build TaskBoard.csproj
 The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Windows Forms. It also sets `EnableWindowsTargeting` so it can be built on non-Windows machines for CI. The default font is Segoe UI, 9pt, and high DPI mode is system aware.
 
 ## Project structure
+- `Models/ResourceLink.cs` — resource links: web links and file or folder paths, validation and opening.
 - `Models/TaskItem.cs` — card data model, priority and status enums, JSON save/load, and sample data.
 - `Program.cs` — application entry point that starts `MainForm`.
 - `TaskBoard.csproj` — .NET 10 Windows Forms project file.

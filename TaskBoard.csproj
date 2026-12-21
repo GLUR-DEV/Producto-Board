@@ -8,7 +8,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>TaskBoard</RootNamespace>
     <AssemblyName>TaskBoard</AssemblyName>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
 
     <!-- Generates ApplicationConfiguration.Initialize() -->
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>

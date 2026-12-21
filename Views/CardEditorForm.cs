@@ -15,6 +15,8 @@ internal sealed class CardEditorForm : Form
     private readonly TextBox _description = new();
     private readonly TableLayoutPanel _links = new();
     private readonly List<LinkRow> _rows = new();
+    private readonly ContextMenuStrip _browseMenu = new();
+    private TextBox? _browseTarget;
     private readonly TextBox _gitHub = new();
     private readonly DateTimePicker _due = new();
     private readonly DarkCheckBox _sameDay = new();
@@ -73,7 +75,13 @@ internal sealed class CardEditorForm : Form
         _description.Dock = DockStyle.Fill;
         _description.Text = existing?.Description ?? "";
 
-        // Resource links: one line to start with, a + at its end adds more (up to three).
+        // Browse menu shared by every resource line: choose a file or a folder.
+        _browseMenu.Renderer = new DarkToolStripRenderer();
+        _browseMenu.ShowImageMargin = false;
+        _browseMenu.Items.Add("Choose file...", null, (_, _) => BrowseFile());
+        _browseMenu.Items.Add("Choose folder...", null, (_, _) => BrowseFolder());
+
+        // Resources: one line to start with, a + at its end adds more (up to five).
         _links.ColumnCount = 1;
         _links.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _links.AutoSize = true;
@@ -199,7 +207,7 @@ internal sealed class CardEditorForm : Form
         root.Controls.Add(_category, 0, 3);
         root.Controls.Add(MakeLabel("Description", new Padding(0, 0, 0, Dp(4))), 0, 4);
         root.Controls.Add(_description, 0, 5);
-        root.Controls.Add(MakeLabel("Resources (optional, up to 3)", new Padding(0, Dp(10), 0, Dp(4))), 0, 6);
+        root.Controls.Add(MakeLabel("Resources (optional, up to 5): web links or file/folder paths", new Padding(0, Dp(10), 0, Dp(4))), 0, 6);
         root.Controls.Add(_links, 0, 7);
         root.Controls.Add(MakeLabel("GitHub (optional)", new Padding(0, 0, 0, Dp(4))), 0, 8);
         root.Controls.Add(_gitHub, 0, 9);
@@ -210,7 +218,7 @@ internal sealed class CardEditorForm : Form
         Controls.Add(root);
 
         // Room for the fields above plus one line per resource link (the form grows and shrinks with them).
-        ClientSize = new Size(Dp(420), Dp(565) + (_rows.Count - 1) * LinkRowHeight);
+        ClientSize = new Size(Dp(520), Dp(565) + (_rows.Count - 1) * LinkRowHeight);
 
         AcceptButton = _save;
         CancelButton = _cancel;
@@ -279,11 +287,25 @@ internal sealed class CardEditorForm : Form
         return box;
     }
 
-    /// <summary>Creates one line (not yet placed). The first line ends in +, the others in ×.</summary>
+    /// <summary>Creates one line (not yet placed): label, address, Browse. The first line ends in +, the others in ×.</summary>
     private void AddLinkRow(string label, string url)
     {
         var labelBox = MakeLinkBox(ResourceLink.MaxLabelLength, label, "Label");
-        var urlBox = MakeLinkBox(ResourceLink.MaxUrlLength, url, "https://example.com");
+        var urlBox = MakeLinkBox(ResourceLink.MaxUrlLength, url, "https://example.com or C:\\file");
+
+        var browse = new RoundedButton
+        {
+            Text = "Browse",
+            Width = Dp(58),
+            Height = Dp(24),
+            Anchor = AnchorStyles.None,
+            Margin = new Padding(0, 0, Dp(6), 0)
+        };
+        browse.Click += (_, _) =>
+        {
+            _browseTarget = urlBox;
+            _browseMenu.Show(browse, new Point(0, browse.Height));
+        };
 
         var button = new RoundedButton
         {
@@ -297,25 +319,27 @@ internal sealed class CardEditorForm : Form
 
         var panel = new TableLayoutPanel
         {
-            ColumnCount = 3,
+            ColumnCount = 4,
             RowCount = 1,
             Height = LinkRowHeight,
             Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 66));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dp(64)));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dp(30)));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         panel.Controls.Add(labelBox, 0, 0);
         panel.Controls.Add(urlBox, 1, 0);
-        panel.Controls.Add(button, 2, 0);
+        panel.Controls.Add(browse, 2, 0);
+        panel.Controls.Add(button, 3, 0);
 
         button.Tag = panel;
         _rows.Add(new LinkRow(panel, labelBox, urlBox, button));
     }
 
-    /// <summary>Places the lines in order; the + on the first line is hidden once all three are in use.</summary>
+    /// <summary>Places the lines in order; the + on the first line is hidden once all five are in use.</summary>
     private void RelayoutLinks()
     {
         _links.SuspendLayout();
@@ -354,6 +378,40 @@ internal sealed class CardEditorForm : Form
         }
     }
 
+    // ---- Browse -------------------------------------------------------------
+
+    /// <summary>A folder to start the picker in: the folder typed in the box, or the one holding the typed file.</summary>
+    private string? StartFolder()
+    {
+        string? path = ResourceLinks.ResolvePath(_browseTarget?.Text);
+        if (path is null) return null;
+        if (Directory.Exists(path)) return path;
+        string? parent = Path.GetDirectoryName(path);
+        return parent is not null && Directory.Exists(parent) ? parent : null;
+    }
+
+    private void BrowseFile()
+    {
+        if (_browseTarget is null) return;
+        using var dialog = new OpenFileDialog { Title = "Choose a file", DereferenceLinks = false };
+        if (StartFolder() is { } start) dialog.InitialDirectory = start;
+        if (dialog.ShowDialog(this) == DialogResult.OK) _browseTarget.Text = dialog.FileName;
+    }
+
+    private void BrowseFolder()
+    {
+        if (_browseTarget is null) return;
+        using var dialog = new FolderBrowserDialog { Description = "Choose a folder", UseDescriptionForTitle = true };
+        if (StartFolder() is { } start) dialog.SelectedPath = start;
+        if (dialog.ShowDialog(this) == DialogResult.OK) _browseTarget.Text = dialog.SelectedPath;
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _browseMenu.Dispose();
+        base.OnFormClosed(e);
+    }
+
     // ---- Saving -------------------------------------------------------------
 
     private void Confirm()
@@ -375,7 +433,7 @@ internal sealed class CardEditorForm : Form
         foreach (var row in _rows)
         {
             string label = row.Label.Text.Trim();
-            string url = row.Url.Text.Trim();
+            string url = ResourceLinks.Clean(row.Url.Text);          // surrounding quotes are dropped
             if (label.Length == 0 && url.Length == 0) continue;      // an empty line is simply ignored
             if (label.Length == 0)
             {
@@ -389,9 +447,11 @@ internal sealed class CardEditorForm : Form
                 row.Url.Focus();
                 return;
             }
-            if (!ResourceLinks.IsValidUrl(url))
+            // Only the text is checked: a path to a file or folder that doesn't exist is saved anyway,
+            // and the error appears when the resource is clicked.
+            if (!ResourceLinks.IsValidTarget(url))
             {
-                _error.Text = "Addresses must start with http:// or https:// and have no spaces.";
+                _error.Text = "Use an http(s):// link or a full file or folder path (like C:\\Docs\\file.txt).";
                 row.Url.Focus();
                 return;
             }
