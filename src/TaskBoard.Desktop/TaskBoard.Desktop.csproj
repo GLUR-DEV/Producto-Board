@@ -19,6 +19,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TaskBoard.Core\TaskBoard.Core.csproj" />
+    <ProjectReference Include="..\TaskBoard.Server\TaskBoard.Server.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 
 </Project>

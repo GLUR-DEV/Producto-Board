@@ -30,8 +30,12 @@ public sealed class SyncLog
         }
     }
 
+    /// <summary>Raised on a server thread for every sync, with the device name.</summary>
+    public event Action<string>? Synced;
+
     public void Add(string device, IEnumerable<Overwrite> overwrites, IEnumerable<string> rejected)
     {
+        Synced?.Invoke(device);
         lock (_gate)
         {
             var now = _time.GetUtcNow();

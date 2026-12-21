@@ -39,6 +39,9 @@ public sealed class Pairing
         }
     }
 
+    /// <summary>False once the code is used, expired or cancelled.</summary>
+    public bool HasCode { get { lock (_gate) return _code is not null && _time.GetUtcNow() <= _expires; } }
+
     public bool IsPaired(string tokenHash)
     {
         lock (_gate) return _devices.Exists(d => d.TokenHash == tokenHash);

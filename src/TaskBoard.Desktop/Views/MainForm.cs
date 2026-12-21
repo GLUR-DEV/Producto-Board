@@ -20,6 +20,9 @@ internal sealed partial class MainForm : Form
     private readonly ContextMenuStrip _cardMenu = new();
     private readonly DesktopSettings _settings;
     private readonly bool _firstRun;
+    private readonly ServerController _server;
+    private readonly ToolStripStatusLabel _sync = new("Sync off");
+    private IDisposable? _showSignal;
     private NotifyIcon? _trayIcon;
     private ToolStripMenuItem _editItem = null!;
     private ToolStripMenuItem _deleteItem = null!;
@@ -43,6 +46,7 @@ internal sealed partial class MainForm : Form
         }
         _firstRun = noBoard || _session.IsNew;
         _settings = DesktopSettings.Load();
+        _server = new ServerController(Store, _settings);
 
         AutoScaleMode = AutoScaleMode.None;
         Text = "Task Board";
@@ -146,6 +150,7 @@ internal sealed partial class MainForm : Form
             MakeItem("&Import...", Keys.None, (_, _) => Guarded(() => BoardFileDialogs.Import(this, _session))),
             MakeItem("Ex&port...", Keys.None, (_, _) => Guarded(() => BoardFileDialogs.Export(this, _session))),
             new ToolStripSeparator(),
+            MakeItem("S&ync...", Keys.None, (_, _) => ShowSync()),
             MakeItem("Se&ttings...", Keys.None, (_, _) => ShowSettings()),
             new ToolStripSeparator(),
             exit
@@ -187,7 +192,7 @@ internal sealed partial class MainForm : Form
         _message.Spring = true;
         _message.TextAlign = ContentAlignment.MiddleLeft;
         _counts.TextAlign = ContentAlignment.MiddleRight;
-        _status.Items.AddRange(new ToolStripItem[] { _message, _counts });
+        _status.Items.AddRange(new ToolStripItem[] { _message, _sync, _counts });
     }
 
     private void WireColumn(ColumnPanel column)
@@ -220,6 +225,10 @@ internal sealed partial class MainForm : Form
     {
         base.OnShown(e);
         AdjustSplitters();
+        StartupRegistration.RepairPath();
+        _showSignal = SingleInstance.OnShowRequested(() => BeginInvoke(RestoreFromTray));
+        _server.Changed += OnServerChanged;
+        if (_settings.ServerEnabled) _server.Start();
         Guarded(() =>
         {
             if (_session.Warning is { } warning) MessageBox.Show(this, warning, "Task Board");
@@ -256,6 +265,10 @@ internal sealed partial class MainForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        _showSignal?.Dispose();
+        _server.Changed -= OnServerChanged;
+        _server.Stop();
+        _session.Flush(); // a phone may have synced while closing
         _dailyTimer.Dispose();
         SystemEvents.SessionEnding -= OnSessionEnding;
         Store.Changed -= OnBoardChanged;
@@ -271,6 +284,19 @@ internal sealed partial class MainForm : Form
     }
 
     private void OnSessionEnding(object sender, SessionEndingEventArgs e) => _session.Flush();
+
+    private void ShowSync()
+    {
+        using var dialog = new SyncForm(_server, _settings);
+        ShowModal(dialog);
+    }
+
+    private void OnServerChanged()
+    {
+        if (InvokeRequired) { BeginInvoke(OnServerChanged); return; }
+        _sync.Text = !_server.Running ? (_settings.ServerEnabled ? _server.Status : "Sync off")
+            : _server.LastSync is { } at ? $"Phone synced {at:HH:mm}" : "Listening";
+    }
 
     private void ExitApp()
     {

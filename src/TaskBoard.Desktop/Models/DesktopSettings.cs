@@ -12,6 +12,13 @@ internal sealed class DesktopSettings
     /// <summary>When true, closing the window (X) hides the app in the system tray instead of quitting.</summary>
     public bool MinimizeToTray { get; set; }
 
+    public bool ServerEnabled { get; set; }
+    public int Port { get; set; } = 47820;
+    public string ServerId { get; set; } = "";
+
+    /// <summary>Typed by hand, used only if Tailscale detection fails.</summary>
+    public string TailnetName { get; set; } = "";
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskBoard", "settings.json");
 
@@ -60,6 +67,20 @@ internal static class StartupRegistration
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Rewrites the startup entry if the program it points to no longer exists.</summary>
+    public static void RepairPath()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            if (key?.GetValue(ValueName) is string stored && !File.Exists(stored.Trim('"'))) SetEnabled(true);
+        }
+        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException
+                                       or InvalidOperationException)
+        {
         }
     }
 

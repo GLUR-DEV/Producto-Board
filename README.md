@@ -44,11 +44,14 @@ Choose File > Import... to import a board.
 ### Export a board
 Choose File > Export... to export a board.
 
+### Sync
+Choose File > Sync... to open the sync window. Turn "Sync server on" to start the local server on the chosen port (default 47820). The window shows the server status and the last phone sync time, detects Tailscale, and shows the `tailscale serve` command to expose the server on your tailnet. Use "Pair a phone" to show a one-time code, with a QR code when a tailnet name is detected. Paired phones are listed with their last-seen time and can be revoked. The last 50 sync events are shown under "Sync activity".
+
 ### Exit
 Choose File > Exit to always quit the app. If the latest changes could not be saved, you are asked whether to close anyway. Closing the window with the close button or Alt+F4 hides the app in the tray instead when "Minimize to tray" is on; reopen it from the tray icon.
 
 ### View
-Choose View > Status bar to show or hide the status bar at the bottom of the window.
+Choose View > Status bar to show or hide the status bar at the bottom of the window. When the sync server is on, the status bar shows its status and the last phone sync time.
 
 ### Help
 Choose Help > About to show the application version.
@@ -75,11 +78,15 @@ The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Win
 - `src/TaskBoard.Core/SortRules.cs` — shared sort order for card columns and daily tasks.
 - `src/TaskBoard.Desktop/Models/ResourceOpener.cs` — resource links: web links and file or folder paths, validation and opening.
 - `src/TaskBoard.Desktop/Models/TaskItem.cs` — card data model, priority and status enums.
-- `src/TaskBoard.Desktop/Program.cs` — application entry point that starts `MainForm`.
-- `src/TaskBoard.Desktop/TaskBoard.Desktop.csproj` — .NET 10 Windows Forms project file.
+- `src/TaskBoard.Desktop/Program.cs` — application entry point that starts `MainForm`; only one copy can run at a time, and a second copy asks the running copy to show itself.
+- `src/TaskBoard.Desktop/ServerController.cs` — starts and stops the sync server inside the desktop app; exposes status, last sync, pairing, and the sync log.
+- `src/TaskBoard.Desktop/SingleInstance.cs` — enforces single-instance behavior; a second copy signals the running copy to come to the front.
+- `src/TaskBoard.Desktop/Tailscale.cs` — detects Tailscale and reads the device's DNS name.
+- `src/TaskBoard.Desktop/TaskBoard.Desktop.csproj` — .NET 10 Windows Forms project file; references TaskBoard.Server and ASP.NET Core.
 - `src/TaskBoard.Desktop/Theme.cs` — dark theme colors, fonts, and native helpers for the title bar and controls.
 - `src/TaskBoard.Desktop/Views/CardEditorForm.cs` — new and edit card dialog.
-- `src/TaskBoard.Desktop/Views/MainForm.cs` — main window, menu bar, status bar, columns, and file commands.
+- `src/TaskBoard.Desktop/Views/MainForm.cs` — main window, menu bar, status bar, columns, and file commands; File > Sync opens the sync window.
+- `src/TaskBoard.Desktop/Views/SyncForm.cs` — File > Sync window: server on/off, port, Tailscale, pairing, paired phones, and sync activity.
 - `src/TaskBoard.Desktop/Widgets/CardControl.cs` — individual card with select, edit, and drag behavior.
 - `src/TaskBoard.Desktop/Widgets/ColumnPanel.cs` — board column with header, card list, drop highlight, and optional add button.
 - `src/TaskBoard.Desktop/Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
