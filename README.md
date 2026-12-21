@@ -3,13 +3,15 @@
 A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 10.
 
 ## Features
-- Create, edit, and delete cards with title, category, description, GitHub link, due date, and priority.
+- Create, edit, and delete cards with title, category, description, resource links (up to 3), GitHub link, due date, and priority.
 - Drag cards between TODO, DOING, and DONE columns or reorder them within a column.
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - Save and open boards as indented JSON files.
 - Shows sample cards on first launch.
 - Dark theme with a custom title bar and dark scrollbars.
-- Click a card's GitHub link to open its repository in the browser.
+- Click a card's GitHub link or resource links to open them in the browser.
+- A card can be a "same day / daily" card: due the day it is created, shown as "Due today".
+- Daily tasks: cards on a schedule you set are copied into TODO each run; older copies are removed first.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
@@ -24,10 +26,10 @@ The output is a Windows executable named `TaskBoard`. The `.gitignore` excludes 
 ## Usage
 
 ### New card
-Choose File > New card or press Ctrl+N. Enter the title, description, due date, and priority in the "New card" dialog, then select Save. The card is added to the TODO column and the board is marked unsaved.
+Choose File > New card or press Ctrl+N. Enter the title, description, resource links, due date, and priority in the "New card" dialog, then select Save. The card is added to the TODO column and the board is marked unsaved.
 
 ### Edit a card
-Select a card, press F2, or double-click it. You can also right-click a card and choose Edit card. The "Edit card" dialog opens with the card's current values. Saving updates the card in place.
+Select a card, press F2, or double-click it. You can also right-click a card and choose Edit card. The "Edit card" dialog opens with the card's current values, including resource links. Saving updates the card in place.
 
 ### Delete a card
 Select a card and press Delete, or right-click it and choose Delete card. Confirm the deletion. The card is removed and the board is marked unsaved.
@@ -51,7 +53,7 @@ Choose View > Status bar to show or hide the status bar at the bottom of the win
 Choose Help > About to show the application version and description.
 
 ## Settings
-Choose File > Settings to open the settings dialog. It lets you turn "Run on startup" on or off and choose whether closing the window hides the app in the tray ("Minimize to tray"). The app remembers categories you use and offers them in the card editor. The status bar is toggled from View > Status bar; it is shown by default and is not saved between sessions.
+Choose File > Settings to open the settings dialog. It lets you turn "Run on startup" on or off and choose whether closing the window hides the app in the tray ("Minimize to tray"). It also lets you set when daily tasks are added to TODO: the frequency, the weekdays, and the time of day. Use "Change daily tasks" to open the daily task list. The app remembers categories you use and offers them in the card editor. The status bar is toggled from View > Status bar; it is shown by default and is not saved between sessions.
 
 ## Development
 

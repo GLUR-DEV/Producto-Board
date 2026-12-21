@@ -29,14 +29,62 @@ public sealed class TaskItem
     /// <summary>Free text category, picked from (or added to) the remembered categories.</summary>
     public string Category { get; set; } = "";
 
+    /// <summary>General resource links (label + URL), at most <see cref="ResourceLink.MaxPerCard"/>.</summary>
+    public List<ResourceLink> Resources { get; set; } = new();
+
     /// <summary>Optional repository in the form owner/repo. Empty when not set.</summary>
     public string GitHub { get; set; } = "";
     public DateTime DueDate { get; set; } = DateTime.Today;
+
+    /// <summary>
+    /// "Same day / daily" card: its due date is the day it was created. It shows "Due today" on that day
+    /// and the normal date afterwards.
+    /// </summary>
+    public bool IsSameDay { get; set; }
+
+    /// <summary>Set on a card that was added by the daily schedule: the id of the daily task it was copied from.</summary>
+    public Guid? DailySourceId { get; set; }
     public Priority Priority { get; set; } = Priority.Medium;
     public CardStatus Status { get; set; } = CardStatus.Todo;
 
     /// <summary>Set automatically when a card is moved into the DONE column.</summary>
     public DateTime? CompletedDate { get; set; }
+
+    /// <summary>
+    /// The card the daily schedule puts into TODO: the same fields as this daily task, due today,
+    /// marked as a same day card and linked back to this task.
+    /// </summary>
+    internal TaskItem CreateDailyCopy(DateTime today) => new()
+    {
+        Title = Title,
+        Description = Description,
+        Category = Category,
+        Resources = Resources.Select(r => r.Clone()).ToList(),
+        GitHub = GitHub,
+        DueDate = today.Date,
+        IsSameDay = true,
+        Priority = Priority,
+        Status = CardStatus.Todo,
+        DailySourceId = Id
+    };
+
+    /// <summary>Fills in anything missing after loading from JSON (older files, hand edits).</summary>
+    internal void Normalize()
+    {
+        Title ??= "";
+        Description ??= "";
+        Category ??= "";
+        GitHub ??= "";
+        Resources ??= new List<ResourceLink>();
+        Resources.RemoveAll(r => r is null);
+        foreach (var link in Resources)
+        {
+            link.Label ??= "";
+            link.Url ??= "";
+        }
+        if (Resources.Count > ResourceLink.MaxPerCard)
+            Resources.RemoveRange(ResourceLink.MaxPerCard, Resources.Count - ResourceLink.MaxPerCard);
+    }
 }
 
 /// <summary>Reads and writes the board as a JSON file.</summary>
@@ -44,7 +92,7 @@ internal static class BoardFile
 {
     internal sealed class Document
     {
-        public int Version { get; set; } = 2;
+        public int Version { get; set; } = 3;
         public List<TaskItem> Cards { get; set; } = new();
     }
 
@@ -66,13 +114,9 @@ internal static class BoardFile
                        ?? throw new InvalidDataException("The file is empty.");
 
         var cards = document.Cards ?? new List<TaskItem>();
+        cards.RemoveAll(card => card is null);
         foreach (var card in cards)
-        {
-            card.Title ??= "";
-            card.Description ??= "";
-            card.Category ??= "";
-            card.GitHub ??= "";
-        }
+            card.Normalize();
         return cards;
     }
 }

@@ -13,6 +13,10 @@ internal sealed class MainForm : Form
     private readonly ColumnPanel _todo;
     private readonly ColumnPanel _doing;
     private readonly ColumnPanel _done;
+    private readonly ColumnPanel _daily;
+    private readonly Panel _dailyPanel = new() { Dock = DockStyle.Fill, Visible = false };
+    private readonly Label _dailyHint = new();
+    private readonly System.Windows.Forms.Timer _dailyTimer = new() { Interval = 15_000 };
     private readonly SplitterHost _outer = new() { Dock = DockStyle.Fill };
     private readonly SplitterHost _inner = new() { Dock = DockStyle.Fill };
     private readonly MenuStrip _menu = new();
@@ -25,11 +29,20 @@ internal sealed class MainForm : Form
 
     private ToolStripMenuItem _editItem = null!;
     private ToolStripMenuItem _deleteItem = null!;
+    private ToolStripMenuItem _saveItem = null!;
+    private ToolStripMenuItem _openItem = null!;
 
     private TaskItem? _selected;
     private string? _filePath;
     private bool _dirty;
     private bool _exiting;    // true while File > Exit / tray Exit is closing the window
+
+    // Daily tasks
+    private bool _dailyMode;                       // true while the single daily column replaces the board
+    private DateTime _lastDailyRun;                // the latest scheduled moment that was already handled
+    private DateTime _lastSeenToday = DateTime.Today;
+    private bool _dailyPending;                    // a run is due but a dialog or drag is in the way
+    private int _modalDepth;                       // > 0 while a dialog is open
 
     public MainForm()
     {
@@ -46,7 +59,11 @@ internal sealed class MainForm : Form
         _todo = new ColumnPanel(CardStatus.Todo, "TODO", showAddButton: true);
         _doing = new ColumnPanel(CardStatus.Doing, "DOING", showAddButton: false);
         _done = new ColumnPanel(CardStatus.Done, "DONE", showAddButton: false);
-        foreach (var column in new[] { _todo, _doing, _done })
+        _daily = new ColumnPanel(CardStatus.Todo, "DAILY", showAddButton: true, addText: "+ Add daily task")
+        {
+            IsDailyList = true
+        };
+        foreach (var column in new[] { _todo, _doing, _done, _daily })
         {
             column.Dock = DockStyle.Fill;
             column.CardMenu = _cardMenu;
@@ -67,10 +84,18 @@ internal sealed class MainForm : Form
             BackColor = Theme.Window
         };
         body.Controls.Add(_outer);
+        BuildDailyPanel();
+        body.Controls.Add(_dailyPanel);
 
         BuildMenu();
         BuildStatusBar();
         BuildTrayIcon();
+
+        // Daily tasks are added by a timer; a run that was missed while the app was closed is not made up.
+        _lastDailyRun = DailySchedule.LastOccurrence(DateTime.Now, _settings.DailyDays, _settings.DailyTimeOfDay)
+                        ?? DateTime.MinValue;
+        _dailyTimer.Tick += OnDailyTick;
+        _dailyTimer.Start();
 
         // Fill first, then the edge-docked strips.
         Controls.Add(body);
@@ -93,6 +118,40 @@ internal sealed class MainForm : Form
         return item;
     }
 
+    /// <summary>The single daily column with a "Back to board" button above it (shown by Settings > Change daily tasks).</summary>
+    private void BuildDailyPanel()
+    {
+        var back = new RoundedButton
+        {
+            Text = "< Back to board",
+            Width = Dp(130),
+            Height = Dp(30),
+            Dock = DockStyle.Left,
+            BackColor = Theme.Window
+        };
+        back.Click += (_, _) => ExitDailyMode();
+
+        _dailyHint.Dock = DockStyle.Fill;
+        _dailyHint.TextAlign = ContentAlignment.MiddleLeft;
+        _dailyHint.ForeColor = Theme.TextMuted;
+        _dailyHint.Padding = new Padding(Dp(12), 0, 0, 0);
+        _dailyHint.AutoEllipsis = true;
+
+        var bar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = Dp(38),
+            Padding = new Padding(0, 0, 0, Dp(8)),
+            BackColor = Theme.Window
+        };
+        bar.Controls.Add(_dailyHint);   // fill first, then the edge-docked button
+        bar.Controls.Add(back);
+
+        _dailyPanel.BackColor = Theme.Window;
+        _dailyPanel.Controls.Add(_daily);
+        _dailyPanel.Controls.Add(bar);
+    }
+
     private void BuildMenu()
     {
         var file = new ToolStripMenuItem("&File");
@@ -101,8 +160,8 @@ internal sealed class MainForm : Form
         file.DropDownItems.AddRange(new ToolStripItem[]
         {
             MakeItem("&New card", Keys.Control | Keys.N, (_, _) => AddCard()),
-            MakeItem("&Save", Keys.Control | Keys.S, (_, _) => Save()),
-            MakeItem("&Open...", Keys.Control | Keys.O, (_, _) => OpenBoard()),
+            _saveItem = MakeItem("&Save", Keys.Control | Keys.S, (_, _) => Save()),
+            _openItem = MakeItem("&Open...", Keys.Control | Keys.O, (_, _) => OpenBoard()),
             new ToolStripSeparator(),
             MakeItem("Se&ttings...", Keys.None, (_, _) => ShowSettings()),
             new ToolStripSeparator(),
@@ -160,7 +219,13 @@ internal sealed class MainForm : Form
         column.EmptyAreaClicked += () => SelectCard(null);
         // Rebuild after the drag operation has fully finished.
         column.CardDropped += (item, status, index) =>
-            BeginInvoke((Action)(() => MoveCard(item, status, index)));
+            BeginInvoke((Action)(() =>
+            {
+                if (column.IsDailyList)
+                    MoveDaily(item, index);
+                else
+                    MoveCard(item, status, index);
+            }));
         if (column.Status == CardStatus.Todo)
             column.AddRequested += AddCard;
     }
@@ -207,11 +272,22 @@ internal sealed class MainForm : Form
         _todo.SetSelected(item);
         _doing.SetSelected(item);
         _done.SetSelected(item);
+        _daily.SetSelected(item);
         UpdateChrome();
     }
 
     private void UpdateChrome()
     {
+        if (_dailyMode)
+        {
+            int count = _settings.DailyTasks.Count;
+            _counts.Text = $"{count} daily {(count == 1 ? "task" : "tasks")}";
+            _editItem.Enabled = _selected is not null;
+            _deleteItem.Enabled = _selected is not null;
+            Text = "Task Board - Daily tasks";
+            return;
+        }
+
         int todo = _cards.Count(c => c.Status == CardStatus.Todo);
         int doing = _cards.Count(c => c.Status == CardStatus.Doing);
         int done = _cards.Count(c => c.Status == CardStatus.Done);
@@ -232,6 +308,53 @@ internal sealed class MainForm : Form
         _message.Text = message;
     }
 
+    /// <summary>
+    /// Records a change. Board changes mark the board unsaved; daily task changes belong to the app
+    /// settings and are saved straight away.
+    /// </summary>
+    private void Changed(string message)
+    {
+        if (!_dailyMode)
+        {
+            MarkDirty(message);
+            return;
+        }
+        _message.Text = _settings.TrySave() ? message : "Could not save the daily tasks";
+    }
+
+    /// <summary>The cards that File > New card, Edit and Delete work on right now.</summary>
+    private List<TaskItem> CurrentList => _dailyMode ? _settings.DailyTasks : _cards;
+
+    private void RefreshCurrent()
+    {
+        if (_dailyMode)
+            RefreshDaily();
+        else
+            RefreshBoard();
+    }
+
+    private void RefreshDaily()
+    {
+        _daily.SetCards(_settings.DailyTasks, _selected);
+        UpdateChrome();
+    }
+
+    /// <summary>Shows a dialog; the daily timer waits while it is open so it can't change cards underneath it.</summary>
+    private DialogResult ShowModal(Form dialog)
+    {
+        _modalDepth++;
+        try
+        {
+            return dialog.ShowDialog(this);
+        }
+        finally
+        {
+            _modalDepth--;
+        }
+    }
+
+    private bool IsBusy => _modalDepth > 0 || DragContext.Item is not null;
+
     private static string ColumnName(CardStatus status) => status switch
     {
         CardStatus.Todo => "TODO",
@@ -243,57 +366,73 @@ internal sealed class MainForm : Form
 
     private void AddCard()
     {
-        using var dialog = new CardEditorForm(null, KnownCategories());
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        using var dialog = new CardEditorForm(null, KnownCategories(), _dailyMode);
+        if (ShowModal(dialog) != DialogResult.OK) return;
 
         var item = new TaskItem
         {
             Title = dialog.CardTitle,
             Category = dialog.CardCategory,
             Description = dialog.CardDescription,
+            Resources = dialog.CardResources.Select(r => r.Clone()).ToList(),
             GitHub = dialog.CardGitHub,
             DueDate = dialog.CardDueDate,
+            IsSameDay = dialog.CardIsSameDay,
             Priority = dialog.CardPriority,
             Status = CardStatus.Todo
         };
-        _cards.Add(item);
+        CurrentList.Add(item);
         RememberCategory(item.Category);
         _selected = item;
-        MarkDirty($"Added \"{item.Title}\" to TODO");
-        RefreshBoard();
+        Changed(_dailyMode
+            ? $"Added \"{item.Title}\" to the daily tasks"
+            : $"Added \"{item.Title}\" to TODO");
+        RefreshCurrent();
     }
 
     private void EditSelected()
     {
         if (_selected is null) return;
 
-        using var dialog = new CardEditorForm(_selected, KnownCategories());
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        using var dialog = new CardEditorForm(_selected, KnownCategories(), _dailyMode);
+        if (ShowModal(dialog) != DialogResult.OK) return;
+        if (_selected is null) return;
 
         _selected.Title = dialog.CardTitle;
         _selected.Category = dialog.CardCategory;
         _selected.Description = dialog.CardDescription;
+        _selected.Resources = dialog.CardResources.Select(r => r.Clone()).ToList();
         _selected.GitHub = dialog.CardGitHub;
         _selected.DueDate = dialog.CardDueDate;
+        _selected.IsSameDay = dialog.CardIsSameDay;
         _selected.Priority = dialog.CardPriority;
         RememberCategory(_selected.Category);
-        MarkDirty($"Updated \"{_selected.Title}\"");
-        RefreshBoard();
+        Changed($"Updated \"{_selected.Title}\"");
+        RefreshCurrent();
     }
 
     private void DeleteSelected()
     {
         if (_selected is null) return;
 
-        var answer = MessageBox.Show(this,
-            $"Delete \"{_selected.Title}\"?", "Delete card",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-        if (answer != DialogResult.Yes) return;
+        _modalDepth++;
+        DialogResult answer;
+        try
+        {
+            answer = MessageBox.Show(this,
+                $"Delete \"{_selected.Title}\"?", _dailyMode ? "Delete daily task" : "Delete card",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        }
+        finally
+        {
+            _modalDepth--;
+        }
+        if (answer != DialogResult.Yes || _selected is null) return;
 
-        _cards.Remove(_selected);
-        MarkDirty($"Deleted \"{_selected.Title}\"");
+        CurrentList.Remove(_selected);
+        Changed($"Deleted \"{_selected.Title}\"");
         _selected = null;
-        RefreshBoard();
+        RefreshCurrent();
     }
 
     private void MoveCard(TaskItem item, CardStatus status, int index)
@@ -322,6 +461,99 @@ internal sealed class MainForm : Form
         MarkDirty(previous == status
             ? $"Reordered \"{item.Title}\""
             : $"Moved \"{item.Title}\" to {ColumnName(status)}");
+        RefreshBoard();
+    }
+
+    /// <summary>Reorders a daily task inside the single daily column.</summary>
+    private void MoveDaily(TaskItem item, int index)
+    {
+        var list = _settings.DailyTasks;
+        if (!list.Remove(item)) return;
+        list.Insert(Math.Clamp(index, 0, list.Count), item);
+        _selected = item;
+        Changed($"Reordered \"{item.Title}\"");
+        RefreshDaily();
+    }
+
+    // ---- Daily tasks --------------------------------------------------------
+
+    /// <summary>Settings > Change daily tasks: the single daily column replaces the three board columns.</summary>
+    private void EnterDailyMode()
+    {
+        _dailyMode = true;
+        _selected = null;
+        _outer.Visible = false;
+        _dailyPanel.Visible = true;
+        _saveItem.Enabled = false;
+        _openItem.Enabled = false;
+        _dailyHint.Text = "Cards here are added to TODO "
+                          + DailySchedule.Describe(_settings.DailyDays, _settings.DailyTimeOfDay)
+                          + ". Change this in File > Settings.";
+        RefreshDaily();
+    }
+
+    private void ExitDailyMode()
+    {
+        _dailyMode = false;
+        _selected = null;
+        _dailyPanel.Visible = false;
+        _outer.Visible = true;
+        _saveItem.Enabled = true;
+        _openItem.Enabled = true;
+        RefreshBoard();
+    }
+
+    /// <summary>Runs every 15 seconds: adds the daily tasks when a scheduled moment has just passed.</summary>
+    private void OnDailyTick(object? sender, EventArgs e)
+    {
+        var now = DateTime.Now;
+        var scheduled = DailySchedule.LastOccurrence(now, _settings.DailyDays, _settings.DailyTimeOfDay);
+        if (scheduled is { } at && at > _lastDailyRun)
+        {
+            _lastDailyRun = at;
+            // Only act on a moment that has just passed. An older one means the app wasn't running (or the
+            // PC was asleep) then, and missed runs are skipped: the next scheduled time is the next run.
+            if (now - at <= DailySchedule.Grace)
+                _dailyPending = true;
+        }
+
+        if (IsBusy) return;
+
+        if (_dailyPending)
+        {
+            _dailyPending = false;
+            AddDailyTasks();
+        }
+        else if (DateTime.Today != _lastSeenToday)
+        {
+            _lastSeenToday = DateTime.Today;
+            if (!_dailyMode) RefreshBoard();      // "Due today" labels change with the date
+        }
+    }
+
+    /// <summary>
+    /// Puts a fresh copy of every daily task into TODO. Every older copy of those tasks is removed first,
+    /// wherever it is on the board (TODO, DOING or DONE).
+    /// </summary>
+    private void AddDailyTasks()
+    {
+        var templates = _settings.DailyTasks;
+        if (templates.Count == 0) return;
+
+        var ids = templates.Select(t => t.Id).ToHashSet();
+        int removed = _cards.RemoveAll(c => c.DailySourceId is { } id && ids.Contains(id));
+
+        var today = DateTime.Today;
+        _lastSeenToday = today;
+        foreach (var template in templates)
+            _cards.Add(template.CreateDailyCopy(today));
+
+        if (!_dailyMode && _selected is not null && !_cards.Contains(_selected))
+            _selected = null;
+
+        string noun = templates.Count == 1 ? "task" : "tasks";
+        string replaced = removed > 0 ? $" (replaced {removed} older {(removed == 1 ? "copy" : "copies")})" : "";
+        MarkDirty($"Added {templates.Count} daily {noun} to TODO{replaced}");
         RefreshBoard();
     }
 
@@ -421,6 +653,8 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        _dailyTimer.Stop();
+        _dailyTimer.Dispose();
         if (_trayIcon is not null)
         {
             _trayIcon.Visible = false;
@@ -495,8 +729,9 @@ internal sealed class MainForm : Form
 
     private void ShowSettings()
     {
-        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray,
+            _settings.DailyDays, _settings.DailyTimeOfDay);
+        if (ShowModal(dialog) != DialogResult.OK) return;
 
         try
         {
@@ -511,17 +746,28 @@ internal sealed class MainForm : Form
         }
 
         _settings.MinimizeToTray = dialog.MinimizeToTray;
+        _settings.DailyDays = dialog.DailyDays;
+        _settings.DailyTimeOfDay = dialog.DailyTime;
+
+        // A moment that already passed under the new schedule is not made up retroactively.
+        _lastDailyRun = DailySchedule.LastOccurrence(DateTime.Now, _settings.DailyDays, _settings.DailyTimeOfDay)
+                        ?? DateTime.MinValue;
+
         if (_settings.TrySave())
             _message.Text = "Settings saved";
         else
             MessageBox.Show(this, "Could not save the settings file.", "Task Board",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+        if (dialog.OpenDailyTasks)
+            EnterDailyMode();
     }
 
     /// <summary>Remembered categories plus every category used on the current board.</summary>
     private IEnumerable<string> KnownCategories() =>
         _settings.Categories
             .Concat(_cards.Select(c => c.Category))
+            .Concat(_settings.DailyTasks.Select(c => c.Category))
             .Where(c => !string.IsNullOrWhiteSpace(c))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase);

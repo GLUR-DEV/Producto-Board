@@ -11,7 +11,7 @@ internal static class DragContext
 }
 
 /// <summary>
-/// A rounded card: grip, category, title, description, GitHub link, priority label and date.
+/// A rounded card: grip, category, title, description, resource links, GitHub link, priority label and date.
 /// Its height always follows from its width and its text.
 /// </summary>
 internal sealed class CardControl : Control
@@ -20,21 +20,31 @@ internal sealed class CardControl : Control
         TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top;
 
     private readonly record struct Metrics(
-        Rectangle Category, Rectangle Title, Rectangle Description, Rectangle GitHub,
+        Rectangle Category, Rectangle Title, Rectangle Description,
+        Rectangle[] Links, Rectangle Toggle, Rectangle GitHub,
         Rectangle Pill, Rectangle Date, int Height);
+
+    /// <summary>The clickable parts of a card: the GitHub link, a resource link (by index) or the +N toggle.</summary>
+    private enum Part { None, GitHub, Resource, Toggle }
+
+    private readonly record struct Target(Part Part, int Index = 0);
 
     private bool _selected;
     private bool _hover;
     private bool _dragSource;
     private bool _mouseDown;
-    private bool _linkDown;
-    private bool _linkHover;
+    private bool _linksExpanded;      // the +N toggle: show every resource link, not just the first
+    private Target _pressed;          // the link the mouse went down on (opened on mouse up)
+    private Target _hoverTarget;      // the link the mouse is over
     private Point _downPoint;
     private Metrics? _cache;
     private int _cacheWidth = -1;
 
     public event Action<TaskItem>? CardSelected;
     public event Action<TaskItem>? EditRequested;
+
+    /// <summary>Raised after the card changed height by itself (the +N toggle), so its column can lay out again.</summary>
+    public event Action? HeightChanged;
 
     public CardControl(TaskItem item)
     {
@@ -46,6 +56,10 @@ internal sealed class CardControl : Control
     }
 
     public TaskItem Item { get; }
+
+    /// <summary>True for a card in the daily task list: it shows "Daily" in place of a due date.</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool DailyTemplate { get; set; }
 
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool IsSelected
@@ -127,6 +141,36 @@ internal sealed class CardControl : Control
             y += height + Dp(4);
         }
 
+        // Resource links: only the first one, then +N to show the rest.
+        var linkRects = new List<Rectangle>();
+        var toggle = Rectangle.Empty;
+        var links = Item.Resources;
+        if (links.Count > 0)
+        {
+            int height = LineHeight(Theme.Body);
+            int extra = links.Count - 1;
+            bool expanded = _linksExpanded && extra > 0;
+            int toggleWidth = extra > 0 ? TextWidth(ToggleText(extra, expanded), Theme.Small) + Dp(6) : 0;
+            int gap = extra > 0 ? Dp(6) : 0;
+            int firstWidth = Math.Min(TextWidth(ResourceLinks.DisplayText(links[0]), Theme.Body),
+                Math.Max(Dp(20), contentWidth - toggleWidth - gap));
+            linkRects.Add(new Rectangle(left, y, firstWidth, height));
+            if (extra > 0)
+                toggle = new Rectangle(left + firstWidth + gap, y, toggleWidth, height);
+            y += height + Dp(2);
+
+            if (expanded)
+            {
+                for (int i = 1; i < links.Count; i++)
+                {
+                    int rowWidth = Math.Min(contentWidth, TextWidth(ResourceLinks.DisplayText(links[i]), Theme.Body));
+                    linkRects.Add(new Rectangle(left, y, rowWidth, height));
+                    y += height + Dp(2);
+                }
+            }
+            y += Dp(2);
+        }
+
         var gitHub = Rectangle.Empty;
         if (!string.IsNullOrWhiteSpace(Item.GitHub))
         {
@@ -144,20 +188,44 @@ internal sealed class CardControl : Control
         int dateLeft = pill.Right + Dp(8);
         var date = new Rectangle(dateLeft, y, Math.Max(0, left + contentWidth - dateLeft), pillHeight);
 
-        return new Metrics(category, title, description, gitHub, pill, date, y + pillHeight + padV);
+        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, pill, date,
+            y + pillHeight + padV);
     }
 
-    private string DateText => Item.Status == CardStatus.Done
-        ? $"Done {(Item.CompletedDate ?? Item.DueDate):dd MMM yyyy}"
-        : $"Due {Item.DueDate:dd MMM yyyy}";
+    private static string ToggleText(int extra, bool expanded) => expanded ? "less" : $"+{extra}";
+
+    private string DateText
+    {
+        get
+        {
+            if (DailyTemplate) return "Daily";
+            if (Item.Status == CardStatus.Done)
+                return $"Done {(Item.CompletedDate ?? Item.DueDate):dd MMM yyyy}";
+            // A same day card is "Due today" on the day it was created and shows the normal date afterwards.
+            if (Item.IsSameDay && Item.DueDate.Date == DateTime.Today)
+                return "Due today";
+            return $"Due {Item.DueDate:dd MMM yyyy}";
+        }
+    }
 
     private bool HasValidLink => GitHubRepo.IsValid(Item.GitHub.Trim());
 
-    private bool LinkHit(Point point)
+    private bool ResourceIsValid(int index) => ResourceLinks.IsValidUrl(Item.Resources[index].Url.Trim());
+
+    /// <summary>The clickable part under the point (a GitHub link only counts when it is valid).</summary>
+    private Target HitTest(Point point)
     {
-        if (!HasValidLink) return false;
-        var rect = GetMetrics(Width).GitHub;
-        return !rect.IsEmpty && rect.Contains(point);
+        var m = GetMetrics(Width);
+        for (int i = 0; i < m.Links.Length; i++)
+        {
+            if (m.Links[i].Contains(point) && ResourceIsValid(i))
+                return new Target(Part.Resource, i);
+        }
+        if (!m.Toggle.IsEmpty && m.Toggle.Contains(point))
+            return new Target(Part.Toggle);
+        if (HasValidLink && !m.GitHub.IsEmpty && m.GitHub.Contains(point))
+            return new Target(Part.GitHub);
+        return default;
     }
 
     // ---- Painting -----------------------------------------------------------
@@ -202,11 +270,31 @@ internal sealed class CardControl : Control
             TextRenderer.DrawText(g, Item.Description, Theme.Body, m.Description, Theme.TextMuted,
                 Flags | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
 
+        for (int i = 0; i < m.Links.Length; i++)
+        {
+            bool valid = ResourceIsValid(i);
+            bool hot = valid && _hoverTarget == new Target(Part.Resource, i);
+            TextRenderer.DrawText(g, ResourceLinks.DisplayText(Item.Resources[i]),
+                hot ? Theme.BodyUnderline : Theme.Body, m.Links[i],
+                valid ? Theme.Accent : Theme.TextDim,
+                Flags | TextFormatFlags.EndEllipsis);
+        }
+
+        if (!m.Toggle.IsEmpty)
+        {
+            bool expanded = _linksExpanded && Item.Resources.Count > 1;
+            bool hot = _hoverTarget.Part == Part.Toggle;
+            TextRenderer.DrawText(g, ToggleText(Item.Resources.Count - 1, expanded), Theme.Small, m.Toggle,
+                hot ? Theme.Accent : Theme.TextDim,
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+
         if (!m.GitHub.IsEmpty)
         {
             bool link = HasValidLink;
             TextRenderer.DrawText(g, Item.GitHub.Trim(),
-                link && _linkHover ? Theme.BodyUnderline : Theme.Body, m.GitHub,
+                link && _hoverTarget.Part == Part.GitHub ? Theme.BodyUnderline : Theme.Body, m.GitHub,
                 link ? Theme.Accent : Theme.TextDim,
                 Flags | TextFormatFlags.EndEllipsis);
         }
@@ -238,7 +326,7 @@ internal sealed class CardControl : Control
     {
         base.OnMouseLeave(e);
         _hover = false;
-        _linkHover = false;
+        _hoverTarget = default;
         Cursor = Cursors.Default;
         Invalidate();
     }
@@ -249,9 +337,10 @@ internal sealed class CardControl : Control
         CardSelected?.Invoke(Item);
         if (e.Button != MouseButtons.Left) return;
 
-        if (LinkHit(e.Location))
+        var hit = HitTest(e.Location);
+        if (hit.Part != Part.None)
         {
-            _linkDown = true;                 // opens on mouse up; never starts a drag
+            _pressed = hit;                   // acts on mouse up; never starts a drag
             return;
         }
         _mouseDown = true;
@@ -262,11 +351,12 @@ internal sealed class CardControl : Control
     {
         base.OnMouseUp(e);
         _mouseDown = false;
-        if (_linkDown)
+        if (_pressed.Part != Part.None)
         {
-            _linkDown = false;
-            if (e.Button == MouseButtons.Left && LinkHit(e.Location))
-                OpenLink();
+            var pressed = _pressed;
+            _pressed = default;
+            if (e.Button == MouseButtons.Left && HitTest(e.Location) == pressed)
+                Activate(pressed);
         }
     }
 
@@ -274,11 +364,11 @@ internal sealed class CardControl : Control
     {
         base.OnMouseMove(e);
 
-        bool overLink = LinkHit(e.Location);
-        if (overLink != _linkHover)
+        var target = HitTest(e.Location);
+        if (target != _hoverTarget)
         {
-            _linkHover = overLink;
-            Cursor = overLink ? Cursors.Hand : Cursors.Default;
+            _hoverTarget = target;
+            Cursor = target.Part != Part.None ? Cursors.Hand : Cursors.Default;
             Invalidate();
         }
 
@@ -295,15 +385,39 @@ internal sealed class CardControl : Control
     protected override void OnDoubleClick(EventArgs e)
     {
         base.OnDoubleClick(e);
-        if (LinkHit(PointToClient(Cursor.Position))) return;      // a double-click on the link isn't an edit
+        if (HitTest(PointToClient(Cursor.Position)).Part != Part.None) return;   // a double-click on a link isn't an edit
         EditRequested?.Invoke(Item);
     }
 
-    private void OpenLink()
+    private void Activate(Target target)
     {
-        if (!GitHubRepo.TryOpen(Item.GitHub.Trim()))
-            MessageBox.Show(FindForm(), "Could not open the link in your browser.", "Task Board",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        switch (target.Part)
+        {
+            case Part.Toggle:
+                ToggleLinks();
+                break;
+            case Part.Resource:
+                if (!ResourceLinks.TryOpen(Item.Resources[target.Index].Url))
+                    ShowOpenFailed();
+                break;
+            case Part.GitHub:
+                if (!GitHubRepo.TryOpen(Item.GitHub.Trim()))
+                    ShowOpenFailed();
+                break;
+        }
+    }
+
+    private void ShowOpenFailed() =>
+        MessageBox.Show(FindForm(), "Could not open the link in your browser.", "Task Board",
+            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+    /// <summary>The +N button: show every resource link, or go back to just the first.</summary>
+    private void ToggleLinks()
+    {
+        _linksExpanded = !_linksExpanded;
+        _hoverTarget = default;
+        UpdateFromItem();
+        HeightChanged?.Invoke();
     }
 
     private void BeginDrag()

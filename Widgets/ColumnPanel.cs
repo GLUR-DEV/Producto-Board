@@ -25,7 +25,7 @@ internal sealed class ColumnPanel : Control
     /// <summary>Raised when a card is dropped: card, target column, index within that column.</summary>
     public event Action<TaskItem, CardStatus, int>? CardDropped;
 
-    public ColumnPanel(CardStatus status, string title, bool showAddButton)
+    public ColumnPanel(CardStatus status, string title, bool showAddButton, string addText = "+ Add card")
     {
         Status = status;
         SetStyle(Gfx.PaintStyles, true);
@@ -46,7 +46,7 @@ internal sealed class ColumnPanel : Control
             var spacer = new Panel { Dock = DockStyle.Bottom, Height = Dp(8), BackColor = Theme.Column };
             var add = new RoundedButton
             {
-                Text = "+ Add card",
+                Text = addText,
                 Dock = DockStyle.Bottom,
                 Height = Dp(30),
                 BackColor = Theme.Column
@@ -68,6 +68,10 @@ internal sealed class ColumnPanel : Control
     }
 
     public CardStatus Status { get; }
+
+    /// <summary>True for the daily task column: its cards show "Daily" instead of a due date.</summary>
+    [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool IsDailyList { get; set; }
 
     /// <summary>Context menu attached to every card in this column.</summary>
     [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -97,8 +101,10 @@ internal sealed class ColumnPanel : Control
             var card = new CardControl(item)
             {
                 ContextMenuStrip = _cardMenu,
-                IsSelected = ReferenceEquals(item, selected)
+                IsSelected = ReferenceEquals(item, selected),
+                DailyTemplate = IsDailyList
             };
+            card.HeightChanged += () => LayoutItems();
             card.CardSelected += t => CardSelected?.Invoke(t);
             card.EditRequested += t => CardEditRequested?.Invoke(t);
             _cards.Add(card);

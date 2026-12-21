@@ -3,22 +3,35 @@ using TaskBoard.Widgets;
 
 namespace TaskBoard.Views;
 
-/// <summary>Dialog used for both "New card" and "Edit card".</summary>
+/// <summary>Dialog used for "New card", "Edit card" and the same dialogs for daily tasks.</summary>
 internal sealed class CardEditorForm : Form
 {
+    /// <summary>One resource link line: label box, address box and the + / × button.</summary>
+    private sealed record LinkRow(TableLayoutPanel Panel, TextBox Label, TextBox Url, RoundedButton Button);
+
+    private readonly TaskItem? _existing;
     private readonly TextBox _title = new();
     private readonly ComboBox _category = new();
     private readonly TextBox _description = new();
+    private readonly TableLayoutPanel _links = new();
+    private readonly List<LinkRow> _rows = new();
     private readonly TextBox _gitHub = new();
     private readonly DateTimePicker _due = new();
+    private readonly DarkCheckBox _sameDay = new();
     private readonly ComboBox _priority = new();
     private readonly Label _error = new();
     private readonly RoundedButton _save = new();
     private readonly RoundedButton _cancel = new();
+    private List<ResourceLink> _resources = new();
 
-    public CardEditorForm(TaskItem? existing, IEnumerable<string> categories)
+    /// <param name="existing">The card to edit, or null for a new one.</param>
+    /// <param name="categories">Categories offered in the drop-down.</param>
+    /// <param name="dailyTask">True when editing the daily task list: the due choice is fixed to "Due today".</param>
+    public CardEditorForm(TaskItem? existing, IEnumerable<string> categories, bool dailyTask = false)
     {
-        Text = existing is null ? "New card" : "Edit card";
+        _existing = existing;
+        string kind = dailyTask ? "daily task" : "card";
+        Text = (existing is null ? "New " : "Edit ") + kind;
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -27,7 +40,6 @@ internal sealed class CardEditorForm : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Theme.Window;
         ForeColor = Theme.Text;
-        ClientSize = new Size(Dp(420), Dp(470));
 
         // Inputs
         StyleText(_title);
@@ -61,6 +73,19 @@ internal sealed class CardEditorForm : Form
         _description.Dock = DockStyle.Fill;
         _description.Text = existing?.Description ?? "";
 
+        // Resource links: one line to start with, a + at its end adds more (up to three).
+        _links.ColumnCount = 1;
+        _links.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _links.AutoSize = true;
+        _links.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _links.Dock = DockStyle.Fill;
+        _links.Margin = new Padding(0, 0, 0, Dp(4));
+        var saved = existing?.Resources ?? new List<ResourceLink>();
+        foreach (var link in saved.Take(ResourceLink.MaxPerCard))
+            AddLinkRow(link.Label, link.Url);
+        if (_rows.Count == 0) AddLinkRow("", "");
+        RelayoutLinks();
+
         StyleText(_gitHub);
         _gitHub.MaxLength = 140;
         _gitHub.PlaceholderText = "owner/repo";
@@ -76,6 +101,25 @@ internal sealed class CardEditorForm : Form
         _due.CalendarTitleBackColor = Theme.Accent;
         _due.CalendarTitleForeColor = Color.White;
         _due.Value = Clamp(existing?.DueDate ?? DateTime.Today);
+
+        // Same day / daily: due the day the card is created, instead of a chosen date.
+        _sameDay.Text = "Same day / daily card (due the day it is created)";
+        _sameDay.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _sameDay.Margin = new Padding(0, 0, 0, Dp(6));
+        _sameDay.Checked = existing?.IsSameDay ?? false;
+        if (dailyTask)
+        {
+            _sameDay.Text = "Added to TODO every day as \"Due today\"";
+            _sameDay.Checked = true;
+            _sameDay.Enabled = false;
+        }
+        _due.Enabled = !_sameDay.Checked;
+        if (_sameDay.Checked) _due.Value = Clamp(SameDayDate());
+        _sameDay.CheckedChanged += (_, _) =>
+        {
+            _due.Enabled = !_sameDay.Checked;
+            if (_sameDay.Checked) _due.Value = Clamp(SameDayDate());
+        };
 
         _priority.DropDownStyle = ComboBoxStyle.DropDownList;
         _priority.FlatStyle = FlatStyle.Flat;
@@ -128,22 +172,23 @@ internal sealed class CardEditorForm : Form
         pair.Controls.Add(_due, 0, 1);
         pair.Controls.Add(_priority, 1, 1);
 
-        // Layout: Title, Category, Description, GitHub, Due date + Priority, error, buttons
+        // Layout: Title, Category, Description, Resources, GitHub, Due date + Priority, same day, error, buttons
+        const int rows = 14;
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 11,
+            RowCount = rows,
             Padding = new Padding(Dp(18)),
             BackColor = Theme.Window
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (int row = 0; row < 11; row++)
+        for (int row = 0; row < rows; row++)
         {
             root.RowStyles.Add(row switch
             {
                 5 => new RowStyle(SizeType.Absolute, Dp(96)),
-                10 => new RowStyle(SizeType.Percent, 100),
+                rows - 1 => new RowStyle(SizeType.Percent, 100),
                 _ => new RowStyle(SizeType.AutoSize)
             });
         }
@@ -154,12 +199,18 @@ internal sealed class CardEditorForm : Form
         root.Controls.Add(_category, 0, 3);
         root.Controls.Add(MakeLabel("Description", new Padding(0, 0, 0, Dp(4))), 0, 4);
         root.Controls.Add(_description, 0, 5);
-        root.Controls.Add(MakeLabel("GitHub (optional)", new Padding(0, 0, 0, Dp(4))), 0, 6);
-        root.Controls.Add(_gitHub, 0, 7);
-        root.Controls.Add(pair, 0, 8);
-        root.Controls.Add(_error, 0, 9);
-        root.Controls.Add(buttons, 0, 10);
+        root.Controls.Add(MakeLabel("Resources (optional, up to 3)", new Padding(0, Dp(10), 0, Dp(4))), 0, 6);
+        root.Controls.Add(_links, 0, 7);
+        root.Controls.Add(MakeLabel("GitHub (optional)", new Padding(0, 0, 0, Dp(4))), 0, 8);
+        root.Controls.Add(_gitHub, 0, 9);
+        root.Controls.Add(pair, 0, 10);
+        root.Controls.Add(_sameDay, 0, 11);
+        root.Controls.Add(_error, 0, 12);
+        root.Controls.Add(buttons, 0, 13);
         Controls.Add(root);
+
+        // Room for the fields above plus one line per resource link (the form grows and shrinks with them).
+        ClientSize = new Size(Dp(420), Dp(565) + (_rows.Count - 1) * LinkRowHeight);
 
         AcceptButton = _save;
         CancelButton = _cancel;
@@ -168,11 +219,26 @@ internal sealed class CardEditorForm : Form
     public string CardTitle => _title.Text.Trim();
     public string CardCategory => _category.Text.Trim();
     public string CardDescription => _description.Text.Trim();
+
+    /// <summary>The resource links with a label and an address (valid once the dialog returned OK).</summary>
+    public IReadOnlyList<ResourceLink> CardResources => _resources;
+
     public string CardGitHub => _gitHub.Text.Trim();
-    public DateTime CardDueDate => _due.Value.Date;
+
+    /// <summary>True when the card is a "same day / daily" card instead of one with a chosen due date.</summary>
+    public bool CardIsSameDay => _sameDay.Checked;
+
+    /// <summary>The chosen date, or for a same day card the day it was created (today for a new card).</summary>
+    public DateTime CardDueDate => _sameDay.Checked ? SameDayDate() : _due.Value.Date;
+
     public Priority CardPriority => _priority.SelectedItem is Priority p ? p : Priority.Medium;
 
     private int Dp(int value) => LogicalToDeviceUnits(value);
+
+    private int LinkRowHeight => Dp(30);
+
+    /// <summary>A same day card keeps the day it was created; anything else becomes due today.</summary>
+    private DateTime SameDayDate() => _existing is { IsSameDay: true } ? _existing.DueDate.Date : DateTime.Today;
 
     private DateTime Clamp(DateTime value) =>
         value < _due.MinDate ? _due.MinDate : value > _due.MaxDate ? _due.MaxDate : value;
@@ -194,6 +260,102 @@ internal sealed class CardEditorForm : Form
         box.Margin = new Padding(0, 0, 0, Dp(10));
     }
 
+    // ---- Resource link lines ------------------------------------------------
+
+    private TextBox MakeLinkBox(int maxLength, string text, string placeholder)
+    {
+        var box = new TextBox
+        {
+            BackColor = Theme.Field,
+            ForeColor = Theme.Text,
+            BorderStyle = BorderStyle.FixedSingle,
+            Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            Margin = new Padding(0, 0, Dp(6), 0),
+            MaxLength = maxLength,
+            PlaceholderText = placeholder,
+            Text = text
+        };
+        box.TextChanged += (_, _) => _error.Text = "";
+        return box;
+    }
+
+    /// <summary>Creates one line (not yet placed). The first line ends in +, the others in ×.</summary>
+    private void AddLinkRow(string label, string url)
+    {
+        var labelBox = MakeLinkBox(ResourceLink.MaxLabelLength, label, "Label");
+        var urlBox = MakeLinkBox(ResourceLink.MaxUrlLength, url, "https://example.com");
+
+        var button = new RoundedButton
+        {
+            Text = _rows.Count == 0 ? "+" : "\u00D7",
+            Width = Dp(30),
+            Height = Dp(24),
+            Anchor = AnchorStyles.None,
+            Margin = Padding.Empty
+        };
+        button.Click += OnLinkButton;
+
+        var panel = new TableLayoutPanel
+        {
+            ColumnCount = 3,
+            RowCount = 1,
+            Height = LinkRowHeight,
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty
+        };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 66));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dp(30)));
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        panel.Controls.Add(labelBox, 0, 0);
+        panel.Controls.Add(urlBox, 1, 0);
+        panel.Controls.Add(button, 2, 0);
+
+        button.Tag = panel;
+        _rows.Add(new LinkRow(panel, labelBox, urlBox, button));
+    }
+
+    /// <summary>Places the lines in order; the + on the first line is hidden once all three are in use.</summary>
+    private void RelayoutLinks()
+    {
+        _links.SuspendLayout();
+        _links.Controls.Clear();
+        _links.RowStyles.Clear();
+        _links.RowCount = _rows.Count;
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            _links.RowStyles.Add(new RowStyle(SizeType.Absolute, LinkRowHeight));
+            _links.Controls.Add(_rows[i].Panel, 0, i);
+        }
+        _rows[0].Button.Visible = _rows.Count < ResourceLink.MaxPerCard;
+        _links.ResumeLayout(true);
+    }
+
+    private void OnLinkButton(object? sender, EventArgs e)
+    {
+        if (sender is not RoundedButton { Tag: Control panel }) return;
+        var row = _rows.FirstOrDefault(r => ReferenceEquals(r.Panel, panel));
+        if (row is null) return;
+
+        if (ReferenceEquals(row, _rows[0]))
+        {
+            if (_rows.Count >= ResourceLink.MaxPerCard) return;
+            AddLinkRow("", "");
+            RelayoutLinks();
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height + LinkRowHeight);
+            _rows[^1].Label.Focus();
+        }
+        else
+        {
+            _rows.Remove(row);
+            RelayoutLinks();
+            row.Panel.Dispose();
+            ClientSize = new Size(ClientSize.Width, ClientSize.Height - LinkRowHeight);
+        }
+    }
+
+    // ---- Saving -------------------------------------------------------------
+
     private void Confirm()
     {
         if (string.IsNullOrWhiteSpace(_title.Text))
@@ -208,12 +370,42 @@ internal sealed class CardEditorForm : Form
             _category.Focus();
             return;
         }
+
+        var links = new List<ResourceLink>();
+        foreach (var row in _rows)
+        {
+            string label = row.Label.Text.Trim();
+            string url = row.Url.Text.Trim();
+            if (label.Length == 0 && url.Length == 0) continue;      // an empty line is simply ignored
+            if (label.Length == 0)
+            {
+                _error.Text = "Give each resource link a label.";
+                row.Label.Focus();
+                return;
+            }
+            if (url.Length == 0)
+            {
+                _error.Text = "Give each resource link an address.";
+                row.Url.Focus();
+                return;
+            }
+            if (!ResourceLinks.IsValidUrl(url))
+            {
+                _error.Text = "Addresses must start with http:// or https:// and have no spaces.";
+                row.Url.Focus();
+                return;
+            }
+            links.Add(new ResourceLink { Label = label, Url = url });
+        }
+
         if (CardGitHub.Length > 0 && !GitHubRepo.IsValid(CardGitHub))
         {
             _error.Text = "GitHub must look like owner/repo (for example dotnet/winforms).";
             _gitHub.Focus();
             return;
         }
+
+        _resources = links;
         DialogResult = DialogResult.OK;
     }
 
