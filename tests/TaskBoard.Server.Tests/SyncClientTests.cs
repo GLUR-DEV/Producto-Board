@@ -20,6 +20,7 @@ public class SyncClientTests
         private string? _token;
         public Task<string?> GetAsync() => Task.FromResult(_token);
         public Task SetAsync(string token) { _token = token; return Task.CompletedTask; }
+        public Task ClearAsync() { _token = null; return Task.CompletedTask; }
     }
 
     private sealed class Rig : IAsyncDisposable

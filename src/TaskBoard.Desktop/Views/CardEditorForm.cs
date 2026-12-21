@@ -1,3 +1,4 @@
+using GitHubRepo = TaskBoard.Core.GitHubRepo;
 using TaskBoard.Models;
 using TaskBoard.Widgets;
 

@@ -6,7 +6,8 @@
       "src\\TaskBoard.Server\\TaskBoard.Server.csproj",
       "src\\TaskBoard.Desktop\\TaskBoard.Desktop.csproj",
       "tests\\TaskBoard.Core.Tests\\TaskBoard.Core.Tests.csproj",
-      "tests\\TaskBoard.Server.Tests\\TaskBoard.Server.Tests.csproj"
+      "tests\\TaskBoard.Server.Tests\\TaskBoard.Server.Tests.csproj",
+      "tests\\TaskBoard.ViewModels.Tests\\TaskBoard.ViewModels.Tests.csproj"
     ]
   }
 }

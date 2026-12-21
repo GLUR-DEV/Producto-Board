@@ -11,6 +11,8 @@ public interface ITokenStore
 {
     Task<string?> GetAsync();
     Task SetAsync(string token);
+    /// <summary>Forgets the token (unpair, or the PC revoked it). The board is left alone.</summary>
+    Task ClearAsync();
 }
 
 public interface ISyncTransport

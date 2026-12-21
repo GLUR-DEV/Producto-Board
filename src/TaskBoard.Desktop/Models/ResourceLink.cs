@@ -1,3 +1,4 @@
+using GitHubRepo = TaskBoard.Core.GitHubRepo;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.RegularExpressions;

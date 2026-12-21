@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # The desktop app is Windows Forms, so the Windows projects and all tests build on a Windows runner.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build
+        run: dotnet build TaskBoard.NoMobile.slnf -c Release
+      - name: Test
+        run: dotnet test TaskBoard.NoMobile.slnf -c Release --no-build
+
+  # The phone app builds on Linux and is signed with the one fixed keystore, so every APK can update the last.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: 17
+      - name: Install the MAUI Android workload
+        run: dotnet workload install maui-android
+      - name: Restore the signing keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/taskboard.keystore"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret: building with the debug key (will not update an earlier APK)."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build APK (fixed keystore)
+        if: steps.keystore.outputs.signed == 'true'
+        run: >
+          dotnet publish src/TaskBoard.Mobile/TaskBoard.Mobile.csproj -f net10.0-android -c Release
+          -p:AndroidKeyStore=true
+          -p:AndroidSigningKeyStore="$RUNNER_TEMP/taskboard.keystore"
+          -p:AndroidSigningKeyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          -p:AndroidSigningKeyPass=env:ANDROID_KEY_PASSWORD
+          -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASSWORD
+          -o publish
+        env:
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - name: Build APK (debug key)
+        if: steps.keystore.outputs.signed != 'true'
+        run: dotnet publish src/TaskBoard.Mobile/TaskBoard.Mobile.csproj -f net10.0-android -c Release -o publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: task-board-apk
+          path: publish/*.apk
