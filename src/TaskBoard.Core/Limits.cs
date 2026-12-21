@@ -20,6 +20,9 @@ public static class Limits
         card.Category = gone ? "" : Cut(card.Category, Category);
         card.GitHub = gone ? "" : Cut(card.GitHub, GitHub);
         card.Stamps ??= new();
+        // A null stamp counts as a missing one
+        foreach (var key in card.Stamps.Where(s => s.Value is null).Select(s => s.Key).ToList())
+            card.Stamps.Remove(key);
         card.Resources = gone ? new() : (card.Resources ?? new())
             .Where(r => r is not null)
             .Take(Resources)

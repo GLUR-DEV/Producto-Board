@@ -10,6 +10,9 @@ A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 1
 - Dark theme with a custom title bar and dark scrollbars.
 - Click a card's GitHub link or resource links to open them (web links in the browser, files and folders with their default app; programs ask for confirmation first).
 - A card can be a "same day / daily" card: due the day it is created, shown as "Due today".
+- A local sync server (`TaskBoard.Server`) serves pairing, sync, and events endpoints on localhost and the device's tailnet name, so paired devices can sync the board.
+- Pairing uses a one-time code shown as XXXXX-XXXXX, valid for 5 minutes, and issues a bearer token; attempts are rate-limited.
+- Overwritten values and rejected records are logged in `sync-log.json` and kept for 30 days.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
@@ -81,3 +84,7 @@ The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Win
 - `src/TaskBoard.Desktop/Widgets/ColumnPanel.cs` — board column with header, card list, drop highlight, and optional add button.
 - `src/TaskBoard.Desktop/Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
 - `src/TaskBoard.Desktop/Widgets/SmallWidgets.cs` — rounded button.
+- `src/TaskBoard.Core/SyncLog.cs` — sync log of overwritten values and rejected records, kept 30 days.
+- `src/TaskBoard.Server/TaskBoard.Server.csproj` — ASP.NET Core server project targeting .NET 10.
+- `src/TaskBoard.Server/Pairing.cs` — device pairing: one-time codes, bearer tokens, rate limiting, and revocation.
+- `src/TaskBoard.Server/SyncServer.cs` — `/api/v1/ping`, `/api/v1/pair`, `/api/v1/sync`, and `/api/v1/events` endpoints.
