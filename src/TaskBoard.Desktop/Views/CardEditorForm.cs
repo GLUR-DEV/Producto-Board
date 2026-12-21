@@ -383,7 +383,7 @@ internal sealed class CardEditorForm : Form
     /// <summary>A folder to start the picker in: the folder typed in the box, or the one holding the typed file.</summary>
     private string? StartFolder()
     {
-        string? path = ResourceLinks.ResolvePath(_browseTarget?.Text);
+        string? path = ResourceOpener.ResolvePath(_browseTarget?.Text);
         if (path is null) return null;
         if (Directory.Exists(path)) return path;
         string? parent = Path.GetDirectoryName(path);
@@ -433,7 +433,7 @@ internal sealed class CardEditorForm : Form
         foreach (var row in _rows)
         {
             string label = row.Label.Text.Trim();
-            string url = ResourceLinks.Clean(row.Url.Text);          // surrounding quotes are dropped
+            string url = ResourceOpener.Clean(row.Url.Text);          // surrounding quotes are dropped
             if (label.Length == 0 && url.Length == 0) continue;      // an empty line is simply ignored
             if (label.Length == 0)
             {
@@ -449,7 +449,7 @@ internal sealed class CardEditorForm : Form
             }
             // Only the text is checked: a path to a file or folder that doesn't exist is saved anyway,
             // and the error appears when the resource is clicked.
-            if (!ResourceLinks.IsValidTarget(url))
+            if (!ResourceOpener.IsValidTarget(url))
             {
                 _error.Text = "Use an http(s):// link or a full file or folder path (like C:\\Docs\\file.txt).";
                 row.Url.Focus();

@@ -57,6 +57,11 @@ internal sealed partial class MainForm
         UpdateChrome();
     }
 
+    private void Reveal(Guid id)
+    {
+        foreach (var column in new[] { _todo, _doing, _done, _daily }) column.Reveal(id);
+    }
+
     private void SelectCard(TaskItem? item)
     {
         _selected = item;
@@ -135,6 +140,7 @@ internal sealed partial class MainForm
         Store.AddCategory(item.Category);
         _selected = item;
         RefreshCurrent();
+        Reveal(item.Id);
         _message.Text = $"Added \"{item.Title}\" to {(_dailyMode ? "the daily tasks" : "TODO")}";
     }
 
@@ -155,6 +161,7 @@ internal sealed partial class MainForm
         }
         Store.AddCategory(edited.Category);
         RefreshCurrent();
+        Reveal(edited.Id);
         _message.Text = $"Updated \"{edited.Title}\"";
     }
 

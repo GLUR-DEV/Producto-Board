@@ -5,16 +5,14 @@ using TaskBoard.Models;
 
 namespace TaskBoard.Widgets;
 
-/// <summary>One board column: header with count, scrolling list of cards, drop slot, optional Add button.</summary>
+/// <summary>One board column: header with count, scrolling list of cards, drop highlight, optional Add button.</summary>
 internal sealed class ColumnPanel : Control
 {
     private readonly HeaderBar _header;
     private readonly CardHost _host;
-    private readonly DropZone _zone = new();
     private readonly List<CardControl> _cards = new();
     private ContextMenuStrip? _cardMenu;
-    private int _dropIndex;
-    private int _zoneIndex = -1;   // where the drop slot sits among the cards; -1 = hidden
+    private bool _highlight;
     private bool _laying;
 
     public event Action<TaskItem>? CardSelected;
@@ -22,8 +20,8 @@ internal sealed class ColumnPanel : Control
     public event Action? AddRequested;
     public event Action? EmptyAreaClicked;
 
-    /// <summary>Raised when a card is dropped: card, target column, index within that column.</summary>
-    public event Action<TaskItem, CardStatus, int>? CardDropped;
+    /// <summary>Raised when a card is dropped: card and target column. The order is automatic.</summary>
+    public event Action<TaskItem, CardStatus>? CardDropped;
 
     public ColumnPanel(CardStatus status, string title, bool showAddButton, string addText = "+ Add card")
     {
@@ -56,6 +54,7 @@ internal sealed class ColumnPanel : Control
             Controls.Add(add);
         }
         Controls.Add(_header);
+        DragContext.Ended += () => Highlight(false);
 
         foreach (var target in new Control[] { this, _host, _header })
         {
@@ -123,8 +122,14 @@ internal sealed class ColumnPanel : Control
             card.IsSelected = ReferenceEquals(card.Item, selected);
     }
 
+    /// <summary>Scrolls the card into view, after it was added or moved by sorting.</summary>
+    public void Reveal(Guid id)
+    {
+        if (_cards.Find(c => c.Item.Id == id) is { } card) _host.ScrollControlIntoView(card);
+    }
+
     /// <summary>
-    /// Stacks the cards (and the drop slot, if shown) from top to bottom. Each item's top is the
+    /// Stacks the cards from top to bottom. Each item's top is the
     /// previous item's top + its height + a gap, so items can never overlap.
     /// </summary>
     private void LayoutItems()
@@ -133,10 +138,7 @@ internal sealed class ColumnPanel : Control
         _laying = true;
         try
         {
-            var items = new List<Control>(_cards.Count + 1);
-            items.AddRange(_cards);
-            if (_zoneIndex >= 0 && _zone.Parent is not null)
-                items.Insert(Math.Min(_zoneIndex, items.Count), _zone);
+            var items = _cards;
 
             int gap = Dp(8);
             int width = 0;
@@ -173,87 +175,32 @@ internal sealed class ColumnPanel : Control
 
     // ---- Drag and drop ------------------------------------------------------
 
+    private bool CanDrop => !IsDailyList && DragContext.Item is { } item && item.Status != Status;
+
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        if (DragContext.Item is null)
-        {
-            e.Effect = DragDropEffects.None;
-            return;
-        }
-
-        e.Effect = DragDropEffects.Move;
-        var point = _host.PointToClient(new Point(e.X, e.Y));
-        AutoScrollWhileDragging(point);
-
-        var (visual, model) = ComputeDropIndex(point);
-        ShowZone(visual);
-        _dropIndex = model;
+        e.Effect = CanDrop ? DragDropEffects.Move : DragDropEffects.None;
+        Highlight(CanDrop);
+        if (CanDrop) AutoScrollWhileDragging(_host.PointToClient(new Point(e.X, e.Y)));
     }
 
     private void OnDragLeave(object? sender, EventArgs e)
     {
         // Moving between this column's own child controls also raises DragLeave.
-        if (ClientRectangle.Contains(PointToClient(Cursor.Position))) return;
-        HideZone();
+        if (!ClientRectangle.Contains(PointToClient(Cursor.Position))) Highlight(false);
     }
 
     private void OnDragDrop(object? sender, DragEventArgs e)
     {
-        var item = DragContext.Item;
-        if (item is null)
-        {
-            HideZone();
-            return;
-        }
-
-        var point = _host.PointToClient(new Point(e.X, e.Y));
-        int index = ComputeDropIndex(point).Model;
-        HideZone();
-        CardDropped?.Invoke(item, Status, index);
+        Highlight(false);
+        if (CanDrop) CardDropped?.Invoke(DragContext.Item!, Status);
     }
 
-    /// <summary>
-    /// Visual = slot among all card controls (used to place the drop slot);
-    /// Model = index among this column's cards without the dragged one (used when moving the data).
-    /// </summary>
-    private (int Visual, int Model) ComputeDropIndex(Point point)
+    private void Highlight(bool on)
     {
-        var dragged = DragContext.Item;
-        int visual = 0, model = 0;
-
-        for (int i = 0; i < _cards.Count; i++)
-        {
-            var card = _cards[i];
-            int top = card.Top;
-            // The drop slot pushes later cards down; ignore that so the slot doesn't flicker.
-            if (_zone.Parent is not null && _zoneIndex >= 0 && _zoneIndex <= i)
-                top -= _zone.Height + Dp(8);
-
-            if (top + card.Height / 2 < point.Y)
-            {
-                visual++;
-                if (!ReferenceEquals(card.Item, dragged)) model++;
-            }
-        }
-        return (visual, model);
-    }
-
-    private void ShowZone(int visualIndex)
-    {
-        if (_zone.Parent is not null && _zoneIndex == visualIndex) return;
-
-        if (_zone.Parent is null)
-            _host.Controls.Add(_zone);
-        _zoneIndex = visualIndex;
-        LayoutItems();
-    }
-
-    private void HideZone()
-    {
-        if (_zone.Parent is null) return;
-        _host.Controls.Remove(_zone);
-        _zoneIndex = -1;
-        LayoutItems();
+        if (_highlight == on) return;
+        _highlight = on;
+        Invalidate();
     }
 
     private void AutoScrollWhileDragging(Point point)
@@ -274,7 +221,7 @@ internal sealed class ColumnPanel : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var path = Gfx.RoundRect(new Rectangle(0, 0, Width - 1, Height - 1), Dp(10));
         using var fill = new SolidBrush(Theme.Column);
-        using var pen = new Pen(Theme.ColumnBorder);
+        using var pen = new Pen(_highlight ? Theme.DropBorder : Theme.ColumnBorder, _highlight ? Dp(2) : 1);
         g.FillPath(fill, path);
         g.DrawPath(pen, path);
     }
@@ -283,12 +230,6 @@ internal sealed class ColumnPanel : Control
     {
         base.OnMouseDown(e);
         EmptyAreaClicked?.Invoke();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing) _zone.Dispose();
-        base.Dispose(disposing);
     }
 
     // ---- Scrolling host -----------------------------------------------------

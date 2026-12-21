@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using TaskBoard.Models;
 using TaskBoard.Widgets;
 
@@ -17,7 +18,7 @@ internal sealed partial class MainForm : Form
     private readonly ToolStripStatusLabel _message = new("Ready");
     private readonly ToolStripStatusLabel _counts = new();
     private readonly ContextMenuStrip _cardMenu = new();
-    private readonly AppSettings _settings;
+    private readonly DesktopSettings _settings;
     private readonly bool _firstRun;
     private NotifyIcon? _trayIcon;
     private ToolStripMenuItem _editItem = null!;
@@ -41,7 +42,7 @@ internal sealed partial class MainForm : Form
             throw;
         }
         _firstRun = noBoard || _session.IsNew;
-        _settings = AppSettings.Load();
+        _settings = DesktopSettings.Load();
 
         AutoScaleMode = AutoScaleMode.None;
         Text = "Task Board";
@@ -88,6 +89,7 @@ internal sealed partial class MainForm : Form
         MainMenuStrip = _menu;
 
         Store.Changed += OnBoardChanged;
+        SystemEvents.SessionEnding += OnSessionEnding;
         _session.Autosave.Saved += OnSaved;
         RefreshCurrent();
         _dailyTimer.Tick += OnDailyTick;
@@ -193,8 +195,8 @@ internal sealed partial class MainForm : Form
         column.CardSelected += SelectCard;
         column.CardEditRequested += item => { SelectCard(item); EditSelected(); };
         column.EmptyAreaClicked += () => SelectCard(null);
-        // Wait until the drag has finished. The drop position is ignored because order is automatic.
-        column.CardDropped += (item, status, _) => BeginInvoke(() =>
+        // Wait until the drag has finished.
+        column.CardDropped += (item, status) => BeginInvoke(() =>
         {
             if (!column.IsDailyList) MoveCard(item, status);
         });
@@ -255,6 +257,7 @@ internal sealed partial class MainForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _dailyTimer.Dispose();
+        SystemEvents.SessionEnding -= OnSessionEnding;
         Store.Changed -= OnBoardChanged;
         _session.Autosave.Saved -= OnSaved;
         _session.Dispose();
@@ -266,6 +269,8 @@ internal sealed partial class MainForm : Form
         }
         base.OnFormClosed(e);
     }
+
+    private void OnSessionEnding(object sender, SessionEndingEventArgs e) => _session.Flush();
 
     private void ExitApp()
     {

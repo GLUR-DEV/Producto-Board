@@ -24,16 +24,16 @@ The output is a Windows executable named `TaskBoard`. The `.gitignore` excludes 
 ## Usage
 
 ### New card
-Choose File > New card or press Ctrl+N. Enter the title, description, resource links, due date, and priority in the "New card" dialog, then select Save. The card is added to the TODO column and the board is marked unsaved.
+Choose File > New card or press Ctrl+N. Enter the title, description, resource links, due date, and priority in the "New card" dialog, then select Save. The card is added to the TODO column, scrolled into view, and the board is marked unsaved.
 
 ### Edit a card
-Select a card, press F2, or double-click it. You can also right-click a card and choose Edit card. The "Edit card" dialog opens with the card's current values, including resource links. Saving updates the card in place.
+Select a card, press F2, or double-click it. You can also right-click a card and choose Edit card. The "Edit card" dialog opens with the card's current values, including resource links. Saving updates the card in place and scrolls it into view.
 
 ### Delete a card
 Select a card and press Delete, or right-click it and choose Delete card. Confirm the deletion. The card is removed and the board is marked unsaved.
 
 ### Move a card
-Drag a card to another column or to a new position in the same column. A dashed "Drop card here" slot shows where it will land. Moving a card into DONE records today's date as the completed date; moving it out clears the completed date.
+Drag a card to another column or to a new position in the same column. The target column highlights while dragging. Moving a card into DONE records today's date as the completed date; moving it out clears the completed date.
 
 ### Import a board
 Choose File > Import... to import a board.
@@ -70,14 +70,14 @@ The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Win
 ## Project structure
 - `src/TaskBoard.Core/BoardMerger.cs` — merges local and incoming board documents, resolving field conflicts by timestamp and logging overwrites.
 - `src/TaskBoard.Core/SortRules.cs` — shared sort order for card columns and daily tasks.
-- `src/TaskBoard.Desktop/Models/ResourceLink.cs` — resource links: web links and file or folder paths, validation and opening.
-- `src/TaskBoard.Desktop/Models/TaskItem.cs` — card data model, priority and status enums, JSON save/load, and sample data.
+- `src/TaskBoard.Desktop/Models/ResourceOpener.cs` — resource links: web links and file or folder paths, validation and opening.
+- `src/TaskBoard.Desktop/Models/TaskItem.cs` — card data model, priority and status enums.
 - `src/TaskBoard.Desktop/Program.cs` — application entry point that starts `MainForm`.
 - `src/TaskBoard.Desktop/TaskBoard.Desktop.csproj` — .NET 10 Windows Forms project file.
 - `src/TaskBoard.Desktop/Theme.cs` — dark theme colors, fonts, and native helpers for the title bar and controls.
 - `src/TaskBoard.Desktop/Views/CardEditorForm.cs` — new and edit card dialog.
 - `src/TaskBoard.Desktop/Views/MainForm.cs` — main window, menu bar, status bar, columns, and file commands.
 - `src/TaskBoard.Desktop/Widgets/CardControl.cs` — individual card with select, edit, and drag behavior.
-- `src/TaskBoard.Desktop/Widgets/ColumnPanel.cs` — board column with header, card list, drop zone, and optional add button.
+- `src/TaskBoard.Desktop/Widgets/ColumnPanel.cs` — board column with header, card list, drop highlight, and optional add button.
 - `src/TaskBoard.Desktop/Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
-- `src/TaskBoard.Desktop/Widgets/SmallWidgets.cs` — "Drop card here" zone and rounded button.
+- `src/TaskBoard.Desktop/Widgets/SmallWidgets.cs` — rounded button.

@@ -3,31 +3,6 @@ using System.Drawing.Drawing2D;
 
 namespace TaskBoard.Widgets;
 
-/// <summary>The dashed "Drop card here" slot shown while dragging.</summary>
-internal sealed class DropZone : Control
-{
-    public DropZone()
-    {
-        SetStyle(Gfx.PaintStyles, true);
-        BackColor = Theme.Column;
-        Height = LogicalToDeviceUnits(44);
-        Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(8));
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-
-        using (var path = Gfx.RoundRect(new Rectangle(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(8)))
-        using (var pen = new Pen(Theme.DropBorder, 1.5f) { DashStyle = DashStyle.Dash })
-            g.DrawPath(pen, path);
-
-        TextRenderer.DrawText(g, "Drop card here", Theme.Small, ClientRectangle, Theme.DropText,
-            TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-    }
-}
-
 /// <summary>A flat rounded button that can also act as a dialog's Accept/Cancel button.</summary>
 internal sealed class RoundedButton : Control, IButtonControl
 {

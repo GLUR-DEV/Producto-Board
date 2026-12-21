@@ -66,7 +66,7 @@ internal sealed class BoardSession : IDisposable
     }
 
     private static ResourceKind Classify(string address) =>
-        Models.ResourceLinks.IsPath(address) ? ResourceKind.Path : ResourceKind.Web;
+        Models.ResourceOpener.IsPath(address) ? ResourceKind.Path : ResourceKind.Web;
 
     public void Dispose() => Autosave.Dispose();
 }

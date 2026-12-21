@@ -7,6 +7,14 @@ namespace TaskBoard.Widgets;
 /// <summary>Holds the card currently being dragged (drags never leave this process).</summary>
 internal static class DragContext
 {
+    public static event Action? Ended;
+
+    public static void End()
+    {
+        Item = null;
+        Ended?.Invoke();
+    }
+
     public static TaskItem? Item { get; set; }
 }
 
@@ -152,7 +160,7 @@ internal sealed class CardControl : Control
             bool expanded = _linksExpanded && extra > 0;
             int toggleWidth = extra > 0 ? TextWidth(ToggleText(extra, expanded), Theme.Small) + Dp(6) : 0;
             int gap = extra > 0 ? Dp(6) : 0;
-            int firstWidth = Math.Min(TextWidth(ResourceLinks.DisplayText(links[0]), Theme.Body),
+            int firstWidth = Math.Min(TextWidth(ResourceOpener.DisplayText(links[0]), Theme.Body),
                 Math.Max(Dp(20), contentWidth - toggleWidth - gap));
             linkRects.Add(new Rectangle(left, y, firstWidth, height));
             if (extra > 0)
@@ -163,7 +171,7 @@ internal sealed class CardControl : Control
             {
                 for (int i = 1; i < links.Count; i++)
                 {
-                    int rowWidth = Math.Min(contentWidth, TextWidth(ResourceLinks.DisplayText(links[i]), Theme.Body));
+                    int rowWidth = Math.Min(contentWidth, TextWidth(ResourceOpener.DisplayText(links[i]), Theme.Body));
                     linkRects.Add(new Rectangle(left, y, rowWidth, height));
                     y += height + Dp(2);
                 }
@@ -211,7 +219,7 @@ internal sealed class CardControl : Control
     private bool HasValidLink => GitHubRepo.IsValid(Item.GitHub.Trim());
 
     /// <summary>True when the resource is a web link or a file/folder path (only the text is checked, never the disk).</summary>
-    private bool ResourceIsValid(int index) => ResourceLinks.IsValidTarget(Item.Resources[index].Url);
+    private bool ResourceIsValid(int index) => ResourceOpener.IsValidTarget(Item.Resources[index].Url);
 
     /// <summary>The clickable part under the point (a GitHub link only counts when it is valid).</summary>
     private Target HitTest(Point point)
@@ -275,7 +283,7 @@ internal sealed class CardControl : Control
         {
             bool valid = ResourceIsValid(i);
             bool hot = valid && _hoverTarget == new Target(Part.Resource, i);
-            TextRenderer.DrawText(g, ResourceLinks.DisplayText(Item.Resources[i]),
+            TextRenderer.DrawText(g, ResourceOpener.DisplayText(Item.Resources[i]),
                 hot ? Theme.BodyUnderline : Theme.Body, m.Links[i],
                 valid ? Theme.Accent : Theme.TextDim,
                 Flags | TextFormatFlags.EndEllipsis);
@@ -401,7 +409,7 @@ internal sealed class CardControl : Control
                 OpenResource(Item.Resources[target.Index].Url);
                 break;
             case Part.GitHub:
-                if (!GitHubRepo.TryOpen(Item.GitHub.Trim()))
+                if (!ResourceOpener.TryOpenRepo(Item.GitHub.Trim()))
                     ShowOpenFailed();
                 break;
         }
@@ -416,15 +424,15 @@ internal sealed class CardControl : Control
     /// </summary>
     private void OpenResource(string value)
     {
-        switch (ResourceLinks.TryOpen(value, ConfirmProgram))
+        switch (ResourceOpener.TryOpen(value, ConfirmProgram))
         {
             case OpenResult.NotFound:
-                ShowOpenFailed("This file or folder could not be found:\n\n" + ResourceLinks.Clean(value) +
+                ShowOpenFailed("This file or folder could not be found:\n\n" + ResourceOpener.Clean(value) +
                                "\n\nIt may have been moved, renamed or deleted, or its drive may not be connected.");
                 break;
             case OpenResult.Failed:
-                ShowOpenFailed(ResourceLinks.IsPath(value)
-                    ? "Windows could not open this file or folder:\n\n" + ResourceLinks.Clean(value)
+                ShowOpenFailed(ResourceOpener.IsPath(value)
+                    ? "Windows could not open this file or folder:\n\n" + ResourceOpener.Clean(value)
                     : "Could not open the link in your browser.");
                 break;
         }
@@ -447,6 +455,7 @@ internal sealed class CardControl : Control
 
     private void BeginDrag()
     {
+        if (DailyTemplate) return;
         DragContext.Item = Item;
         _dragSource = true;
         Invalidate();
@@ -456,7 +465,7 @@ internal sealed class CardControl : Control
         }
         finally
         {
-            DragContext.Item = null;
+            DragContext.End();
             _dragSource = false;
             if (!IsDisposed) Invalidate();
         }

@@ -36,7 +36,6 @@ internal static class Theme
     public static readonly Color AccentHover = C("#5393F7");
     public static readonly Color Grip = C("#6F86B8");
     public static readonly Color DropBorder = C("#4A6BB0");
-    public static readonly Color DropText = C("#7D98CF");
     public static readonly Color ButtonFill = C("#1A2747");
     public static readonly Color ButtonHover = C("#22335A");
 

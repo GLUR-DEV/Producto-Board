@@ -38,7 +38,7 @@ internal static class CardMapper
         Description = t.Description,
         Category = t.Category,
         Resources = t.Resources.Select(r => new Core.Resource(r.Label, r.Url,
-            ResourceLinks.IsPath(r.Url) ? Core.ResourceKind.Path : Core.ResourceKind.Web)).ToList(),
+            ResourceOpener.IsPath(r.Url) ? Core.ResourceKind.Path : Core.ResourceKind.Web)).ToList(),
         GitHub = t.GitHub,
         DueDate = DateOnly.FromDateTime(t.DueDate),
         IsSameDay = t.IsSameDay,

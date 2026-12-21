@@ -38,7 +38,7 @@ internal enum OpenResult
 }
 
 /// <summary>Helpers for resource addresses: web links and file or folder paths.</summary>
-internal static partial class ResourceLinks
+internal static partial class ResourceOpener
 {
     /// <summary>File types that run code when opened. Clicking one asks for confirmation first.</summary>
     private static readonly HashSet<string> ProgramExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -137,6 +137,13 @@ internal static partial class ResourceLinks
         if (!isFolder && IsProgram(path) && !confirmProgram(path)) return OpenResult.Declined;
 
         return Start(path) ? OpenResult.Opened : OpenResult.Failed;
+    }
+
+    /// <summary>Opens github.com/owner/repo in the default browser. Returns false if that failed.</summary>
+    public static bool TryOpenRepo(string repo)
+    {
+        if (!GitHubRepo.IsValid(repo)) return false;
+        return Start(GitHubRepo.ToUrl(repo));
     }
 
     private static bool Start(string target)
