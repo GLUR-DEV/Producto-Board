@@ -17,8 +17,8 @@ A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 1
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
 
 ```bash
-dotnet build TaskBoard.csproj
-dotnet run --project TaskBoard.csproj
+dotnet build src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
+dotnet run --project src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
 ```
 
 The output is a Windows executable named `TaskBoard`. The `.gitignore` excludes `bin/`, `obj/`, `.vs/`, and `*.user`.
@@ -59,25 +59,25 @@ Choose File > Settings to open the settings dialog. It lets you turn "Run on sta
 
 Run:
 ```bash
-dotnet run --project TaskBoard.csproj
+dotnet run --project src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
 ```
 
 Build:
 ```bash
-dotnet build TaskBoard.csproj
+dotnet build src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
 ```
 
 The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Windows Forms. It also sets `EnableWindowsTargeting` so it can be built on non-Windows machines for CI. The default font is Segoe UI, 9pt, and high DPI mode is system aware.
 
 ## Project structure
-- `Models/ResourceLink.cs` — resource links: web links and file or folder paths, validation and opening.
-- `Models/TaskItem.cs` — card data model, priority and status enums, JSON save/load, and sample data.
-- `Program.cs` — application entry point that starts `MainForm`.
-- `TaskBoard.csproj` — .NET 10 Windows Forms project file.
-- `Theme.cs` — dark theme colors, fonts, and native helpers for the title bar and controls.
-- `Views/CardEditorForm.cs` — new and edit card dialog.
-- `Views/MainForm.cs` — main window, menu bar, status bar, columns, and file commands.
-- `Widgets/CardControl.cs` — individual card with select, edit, and drag behavior.
-- `Widgets/ColumnPanel.cs` — board column with header, card list, drop zone, and optional add button.
-- `Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
-- `Widgets/SmallWidgets.cs` — "Drop card here" zone and rounded button.
+- `src/TaskBoard.Desktop/Models/ResourceLink.cs` — resource links: web links and file or folder paths, validation and opening.
+- `src/TaskBoard.Desktop/Models/TaskItem.cs` — card data model, priority and status enums, JSON save/load, and sample data.
+- `src/TaskBoard.Desktop/Program.cs` — application entry point that starts `MainForm`.
+- `src/TaskBoard.Desktop/TaskBoard.Desktop.csproj` — .NET 10 Windows Forms project file.
+- `src/TaskBoard.Desktop/Theme.cs` — dark theme colors, fonts, and native helpers for the title bar and controls.
+- `src/TaskBoard.Desktop/Views/CardEditorForm.cs` — new and edit card dialog.
+- `src/TaskBoard.Desktop/Views/MainForm.cs` — main window, menu bar, status bar, columns, and file commands.
+- `src/TaskBoard.Desktop/Widgets/CardControl.cs` — individual card with select, edit, and drag behavior.
+- `src/TaskBoard.Desktop/Widgets/ColumnPanel.cs` — board column with header, card list, drop zone, and optional add button.
+- `src/TaskBoard.Desktop/Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
+- `src/TaskBoard.Desktop/Widgets/SmallWidgets.cs` — "Drop card here" zone and rounded button.

@@ -1,0 +1,29 @@
+namespace TaskBoard.Core;
+
+public static class Limits
+{
+    public const int Title = 80, Category = 30, GitHub = 140, Label = 24, Address = 300, Resources = 5;
+
+    public static string Cut(string? text, int max)
+    {
+        text ??= "";
+        if (text.Length <= max) return text;
+        // Never split a surrogate pair
+        return text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
+    }
+
+    public static void Apply(CardRecord card)
+    {
+        bool gone = card.Deleted is not null;
+        card.Title = gone ? "" : Cut(card.Title, Title);
+        card.Description = gone ? "" : card.Description ?? "";
+        card.Category = gone ? "" : Cut(card.Category, Category);
+        card.GitHub = gone ? "" : Cut(card.GitHub, GitHub);
+        card.Stamps ??= new();
+        card.Resources = gone ? new() : (card.Resources ?? new())
+            .Where(r => r is not null)
+            .Take(Resources)
+            .Select(r => r with { Label = Cut(r.Label, Label), Url = Cut(r.Url, Address) })
+            .ToList();
+    }
+}

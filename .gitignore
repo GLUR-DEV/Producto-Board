@@ -2,4 +2,5 @@ bin/
 obj/
 .vs/
 output/
+TestResults/
 *.user

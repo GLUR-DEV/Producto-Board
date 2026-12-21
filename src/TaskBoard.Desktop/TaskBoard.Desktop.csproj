@@ -3,12 +3,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>TaskBoard</RootNamespace>
     <AssemblyName>TaskBoard</AssemblyName>
-    <Version>0.3.1</Version>
 
     <!-- Generates ApplicationConfiguration.Initialize() -->
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
@@ -19,5 +16,9 @@
     <!-- Lets the project also be built on non-Windows machines (e.g. CI) -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TaskBoard.Core\TaskBoard.Core.csproj" />
+  </ItemGroup>
 
 </Project>
