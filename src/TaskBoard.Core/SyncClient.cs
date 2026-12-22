@@ -123,8 +123,8 @@ public sealed class SyncClient
             } while (again);
             return Set(SyncStatus.Idle);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException
-            or UnauthorizedAccessException || (ex is OperationCanceledException && !stop.IsCancellationRequested))
+        // Any failure, because Android's network code also throws Java exceptions that share no .NET type
+        catch (Exception ex) when (ex is not OperationCanceledException || !stop.IsCancellationRequested)
         {
             return Set(SyncStatus.Offline);
         }
@@ -157,7 +157,7 @@ public sealed class SyncClient
                     if (cursor != _state.Cursor) Wake();
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException) { }
+            catch (Exception) { } // whatever broke the stream, the loop must wake up and try again
             streamUp = false;
             if (!ended.IsCancellationRequested) Wake(); // the sync then finds out whether the PC is gone
         }

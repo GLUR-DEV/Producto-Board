@@ -93,4 +93,67 @@ public class SyncControllerTests
         await r.Sync.SyncNowAsync();
         Assert.True(raised >= 2); // Syncing, then Idle
     }
+
+    [Fact]
+    public async Task Live_sync_keeps_running_while_the_app_is_hidden()
+    {
+        using var r = new PhoneRig();
+        await r.Sync.StartAsync();
+        await r.Sync.SetLiveAsync(true);
+        await r.Sync.StopAsync(); // hidden
+        Assert.True(await PhoneRig.UntilAsync(() => r.Sync.HasSynced));
+        int calls = r.Pc.SyncCalls;
+        r.Board.Store.AddCard(new CardRecord { Title = "a" }); // the loop notices edits
+        Assert.True(await PhoneRig.UntilAsync(() => r.Pc.SyncCalls > calls));
+
+        await r.Sync.SetLiveAsync(false);
+        calls = r.Pc.SyncCalls;
+        r.Board.Store.AddCard(new CardRecord { Title = "b" });
+        await Task.Delay(2500);
+        Assert.Equal(calls, r.Pc.SyncCalls);
+    }
+
+    [Fact]
+    public async Task Turning_live_sync_off_in_the_open_app_does_not_stop_its_sync()
+    {
+        using var r = new PhoneRig();
+        await r.Sync.StartAsync();
+        await r.Sync.SetLiveAsync(true);
+        await r.Sync.SetLiveAsync(false);
+        Assert.True(await PhoneRig.UntilAsync(() => r.Sync.HasSynced));
+        int calls = r.Pc.SyncCalls;
+        r.Board.Store.AddCard(new CardRecord { Title = "a" });
+        Assert.True(await PhoneRig.UntilAsync(() => r.Pc.SyncCalls > calls));
+    }
+
+    [Fact]
+    public async Task Opening_the_app_syncs_at_once_even_when_live_sync_is_running()
+    {
+        using var r = new PhoneRig();
+        await r.Sync.SetLiveAsync(true);
+        Assert.True(await PhoneRig.UntilAsync(() => r.Sync.HasSynced));
+        int calls = r.Pc.SyncCalls;
+        await r.Sync.StartAsync();
+        Assert.True(await PhoneRig.UntilAsync(() => r.Pc.SyncCalls > calls));
+    }
+
+    /// <summary>Android's network code throws Java exceptions, which are none of the .NET network ones.</summary>
+    private sealed class ForeignException : Exception;
+
+    [Fact]
+    public async Task A_stream_that_breaks_with_a_platform_exception_still_shows_offline()
+    {
+        using var r = new PhoneRig();
+        r.Pc.StreamDrop = new();
+        await r.Sync.StartAsync();
+        Assert.True(await PhoneRig.UntilAsync(() => r.Sync.HasSynced));
+        await Task.Delay(200);
+        r.Pc.Throw = new ForeignException();
+        r.Pc.StreamDrop.SetResult(new ForeignException());
+        Assert.True(await PhoneRig.UntilAsync(() => r.Sync.Status == SyncStatus.Offline));
+
+        r.Pc.StreamDrop = null; // and it recovers by itself
+        r.Pc.Throw = null;
+        Assert.True(await PhoneRig.UntilAsync(() => r.Sync.Status == SyncStatus.Idle));
+    }
 }

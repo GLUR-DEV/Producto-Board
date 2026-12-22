@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.1.5
+Current version: 1.1.6
 
 ## Features
 
@@ -24,6 +24,7 @@ Current version: 1.1.5
 - Swipe cards between columns, and undo a delete for 5 seconds.
 - Pair by QR code, link, or typed code.
 - Works offline: changes are kept and synced when the PC can be reached.
+- Optional background sync, with notifications for new cards and sync problems.
 
 ## Requirements
 - **Desktop:** Windows and .NET 10.
@@ -67,14 +68,24 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 ### Settings
 Open Settings from the board's toolbar. It has:
 - pairing, unpairing, and the phone's name
+- background sync and live sync
 - the daily schedule, and "Change daily tasks" to add, edit, and delete daily tasks
 - categories, to add or remove (cards that use a removed category keep it)
 - help with Tailscale
 
 The phone changes the daily tasks and schedule, but only the PC adds them to TODO.
 
-### Not available yet
-The phone syncs only while the app is open. Background sync and notifications are planned.
+### Background sync
+The phone always syncs while the app is open. To sync while it is closed, turn on these switches in Settings (both start off):
+- **Sync in the background** syncs about every 15 minutes. Android asks whether to allow notifications (Android 13 and newer) and whether the app may always run in the background. Sync still works if you refuse, but you get no notifications, or Android may delay or stop it.
+- **Live sync** syncs changes as they happen. It needs background sync to be on, uses more battery, and shows a permanent notification. It starts again by itself after the phone restarts, which can take a minute or two.
+
+While the app is closed, it notifies you when:
+- the PC adds daily tasks to TODO
+- other new cards arrive from the PC
+- syncing needs you: the phone must be paired again, an app needs updating, the board is too large, or the PC has been out of reach for a day
+
+Each kind can be silenced separately in Android's settings. Turning off "Sync in the background" stops all of it.
 
 ## Set up sync
 1. Install Tailscale on the PC and the phone, and sign in to the same account on both.
@@ -143,7 +154,7 @@ The version for all projects is in `Directory.Build.props`. For each phone relea
 | `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, and the sync client |
 | `src/TaskBoard.Core/ViewModels` | The phone app's screen logic, kept here so it can be tested without a phone |
 | `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
-| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, link opening, and token storage |
+| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, notifications, link opening, and token storage |
 | `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |
 | `tests/TaskBoard.Core.Tests` | Tests for board data, merging, and the schedule |
 | `tests/TaskBoard.Server.Tests` | Tests for pairing, the server, and the sync client |
@@ -154,4 +165,6 @@ Good places to start:
 - `BoardMerger.cs` (Core): the merge rules.
 - `SyncClient.cs` (Core) and `SyncServer.cs` (Server): the two ends of sync.
 - `MainForm.Board.cs` (Desktop): what the desktop does with cards and daily tasks.
+- `BackgroundSync.cs` (Mobile, `Platforms/Android`): starts and stops the periodic job and the live sync service.
+- `SyncNotices.cs` (Core): decides what the phone notifies you about.
 - `MauiProgram.cs` (Mobile): how the phone app is put together.

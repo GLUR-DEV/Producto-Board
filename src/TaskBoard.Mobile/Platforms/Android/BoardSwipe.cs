@@ -81,7 +81,8 @@ internal sealed class BoardSwipe(Activity activity)
         (_watching, _swiping, _card) = (false, false, null);
     }
 
-    private static BoardTabs? Tabs => IPlatformApplication.Current?.Services.GetService<BoardTabs>();
+    private static BoardTabs? Tabs => 
+        (Microsoft.Maui.Controls.Application.Current?.Windows.LastOrDefault()?.Page as NavigationPage)?.CurrentPage as BoardTabs;
 
     private static bool IsUnder(CardView card, MotionEvent e)
     {

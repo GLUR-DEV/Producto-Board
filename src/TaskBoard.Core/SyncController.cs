@@ -3,8 +3,8 @@ using TaskBoard.Core.ViewModels;
 namespace TaskBoard.Core;
 
 /// <summary>
-/// Owns the phone's long-lived SyncClient. While the app is in the foreground it keeps
-/// SyncClient.RunAsync going; it stops when the app is hidden. Pairing, unpairing and a new PC
+/// Owns the phone's long-lived SyncClient. While the app is in the foreground or live sync is on it keeps
+/// SyncClient.RunAsync going; otherwise it stops when the app is hidden. Pairing, unpairing and a new PC
 /// rebuild the client, because the client holds the sync cursor in memory.
 /// </summary>
 public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSettings settings,
@@ -14,7 +14,9 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
     private SyncClient? _client;
     private CancellationTokenSource? _stop;
     private Task? _loop;
-    private bool _foreground;
+    private bool _foreground, _live;
+
+    private bool ShouldRun => _foreground || _live;
 
     /// <summary>The client's status, only meaningful while <see cref="IsPaired"/>.</summary>
     public SyncStatus Status { get; private set; }
@@ -32,7 +34,7 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
     /// <summary>The app came to the foreground: sync now and keep syncing.</summary>
     public void Start() => _ = StartAsync();
 
-    /// <summary>The app was hidden: stop the foreground loop.</summary>
+    /// <summary>The app was hidden: stop the loop, unless live sync keeps it.</summary>
     public void Stop() => _ = StopAsync();
 
     public async Task StartAsync()
@@ -42,7 +44,9 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
         {
             _foreground = true;
             if (_client is null) await BuildClientAsync();
-            StartLoop();
+            // Live sync may be waiting to retry: opening the app always syncs at once
+            if (_loop is { IsCompleted: false }) _ = _client?.SyncAsync();
+            else StartLoop();
         }
         finally { _gate.Release(); }
         Changed?.Invoke();
@@ -54,9 +58,27 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
         try
         {
             _foreground = false;
-            await StopLoopAsync();
+            if (!ShouldRun) await StopLoopAsync();
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>Live sync: while on, the loop keeps running with the app hidden.</summary>
+    public async Task SetLiveAsync(bool on)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            _live = on;
+            if (!ShouldRun) await StopLoopAsync();
+            else
+            {
+                if (_client is null) await BuildClientAsync();
+                StartLoop();
+            }
+        }
+        finally { _gate.Release(); }
+        Changed?.Invoke();
     }
 
     /// <summary>Called before pairing or unpairing: nothing may sync while the token and cursor change.</summary>
@@ -79,14 +101,14 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
         {
             await StopLoopAsync();
             await BuildClientAsync();
-            if (_foreground) StartLoop();
+            if (ShouldRun) StartLoop();
         }
         finally { _gate.Release(); }
         Changed?.Invoke();
     }
 
-    /// <summary>Pull to refresh and the Sync now button. One round trip, whatever the loop is doing.</summary>
-    public async Task<SyncStatus> SyncNowAsync()
+    /// <summary>Pull to refresh, the Sync now button and the periodic background sync. One round trip, whatever the loop is doing.</summary>
+    public async Task<SyncStatus> SyncNowAsync(CancellationToken stop = default)
     {
         SyncClient? client;
         await _gate.WaitAsync();
@@ -102,12 +124,12 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
             return SyncStatus.Unauthorized;
         }
 
-        var status = await client.SyncAsync();
+        var status = await client.SyncAsync(stop);
         if (status == SyncStatus.Idle)
         {
             // The loop ends when the PC refuses the phone. A good sync means it can run again.
             await _gate.WaitAsync();
-            try { if (_foreground && ReferenceEquals(client, _client)) StartLoop(); }
+            try { if (ShouldRun && ReferenceEquals(client, _client)) StartLoop(); }
             finally { _gate.Release(); }
         }
         return status;

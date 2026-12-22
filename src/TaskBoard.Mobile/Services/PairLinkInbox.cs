@@ -3,6 +3,9 @@ namespace TaskBoard.Mobile.Services;
 /// <summary>Holds a taskboard:// link until the app is ready for it, as the link can arrive before the screens exist.</summary>
 public static class PairLinkInbox
 {
+    /// <summary>Not a pairing link: a notification uses it to open Settings.</summary>
+    public const string OpenSettings = "taskboard://settings";
+
     private static string? _pending;
     private static Action<string>? _handler;
 

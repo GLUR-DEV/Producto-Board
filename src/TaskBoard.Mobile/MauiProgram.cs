@@ -32,7 +32,11 @@ public static class MauiProgram
         {
             var sync = sp.GetRequiredService<SyncController>();
             return new PairingViewModel(sp.GetRequiredService<PairingService>(), Dialogs.AskReplaceAsync,
-                DeviceInfo.Current.Name, sync.PauseAsync, sync.ReconnectAsync);
+                DeviceInfo.Current.Name, sync.PauseAsync, async () =>
+                {
+                    await sync.ReconnectAsync();
+                    await sp.GetRequiredService<IBackgroundSync>().ApplyAsync();
+                });
         });
         builder.Services.AddSingleton(sp => new BoardPageViewModel(
             sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<SyncController>(),
@@ -45,10 +49,18 @@ public static class MauiProgram
             sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
         builder.Services.AddSingleton(sp => new DailyTasksViewModel(
             sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
-        builder.Services.AddSingleton<DailyTasksPage>();
-        builder.Services.AddSingleton<SettingsPage>();
-        builder.Services.AddSingleton<BoardTabs>();
-        builder.Services.AddSingleton(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())
+        builder.Services.AddSingleton<Notifications>();
+        builder.Services.AddSingleton<BackgroundSync>();
+        builder.Services.AddSingleton<IBackgroundSync>(sp => sp.GetRequiredService<BackgroundSync>());
+        builder.Services.AddSingleton(sp => new SyncNotices(
+            sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<SyncController>(),
+            sp.GetRequiredService<PhoneSettings>(), sp.GetRequiredService<Notifications>()));
+        builder.Services.AddSingleton<BackgroundSyncViewModel>();
+        // One set of pages for each window
+        builder.Services.AddScoped<DailyTasksPage>();
+        builder.Services.AddScoped<SettingsPage>();
+        builder.Services.AddScoped<BoardTabs>();
+        builder.Services.AddScoped(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())
             { BarBackgroundColor = Palette.Chrome, BarTextColor = Palette.Text });
         return builder.Build();
     }

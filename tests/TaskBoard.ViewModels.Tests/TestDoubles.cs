@@ -12,6 +12,8 @@ internal sealed class ScriptedTransport : ISyncTransport
     public Exception? Throw;
     public int SyncCalls;
     public int Protocol = 1;
+    /// <summary>When set, the events stream breaks with this exception.</summary>
+    public TaskCompletionSource<Exception>? StreamDrop;
 
     public Task<(int Status, string? Token)> PairAsync(string code, string name, string id, CancellationToken stop) =>
         Task.FromResult<(int, string?)>((PairStatus, PairStatus == 200 ? "tok" : null));
@@ -27,6 +29,11 @@ internal sealed class ScriptedTransport : ISyncTransport
 
     public async IAsyncEnumerable<long> EventsAsync(string token, [EnumeratorCancellation] CancellationToken stop)
     {
+        if (StreamDrop is { } drop)
+        {
+            yield return 1;
+            throw await drop.Task;
+        }
         await Task.Delay(Timeout.Infinite, stop); // quiet until cancelled
         yield break;
     }

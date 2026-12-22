@@ -4,7 +4,7 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
 
-/// <summary>The Settings screen: pairing, the daily schedule, categories and the Tailscale help.</summary>
+/// <summary>The Settings screen: pairing, background sync, the daily schedule, categories and the Tailscale help.</summary>
 public sealed class SettingsPage : ContentPage
 {
     private const string Help = HelpText.Tailscale;
@@ -12,8 +12,8 @@ public sealed class SettingsPage : ContentPage
     private readonly PairingViewModel _pairing;
     private readonly DailyTasksPage _dailyTasks;
 
-    public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, ScheduleViewModel schedule,
-        CategoriesViewModel categories, DailyTasksPage dailyTasks)
+    public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, BackgroundSyncViewModel background,
+        ScheduleViewModel schedule, CategoriesViewModel categories, DailyTasksPage dailyTasks)
     {
         (_pairing, _dailyTasks) = (pairing, dailyTasks);
         Title = "Settings";
@@ -57,11 +57,50 @@ public sealed class SettingsPage : ContentPage
                         .Bind(Label.TextProperty, nameof(SettingsPageViewModel.Warning))
                         .Bind(IsVisibleProperty, nameof(SettingsPageViewModel.HasWarning)),
                     pairingBox,
+                    BackgroundBox(background),
                     ScheduleBox(schedule),
                     CategoriesBox(categories),
                     new Label { Text = "Help with Tailscale", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
                     new Label { Text = Help, TextColor = Palette.TextMuted }
                 }
+            }
+        };
+    }
+
+    private static View BackgroundBox(BackgroundSyncViewModel background)
+    {
+        static View Row(string text, string hint, Switch toggle)
+        {
+            var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+            row.Add(new VerticalStackLayout
+            {
+                Children =
+                {
+                    new Label { Text = text, TextColor = Palette.Text },
+                    new Label { Text = hint, TextColor = Palette.TextMuted, FontSize = 13 }
+                }
+            }, 0);
+            row.Add(toggle.SemanticDescription(text), 1);
+            return row;
+        }
+
+        return new VerticalStackLayout
+        {
+            Spacing = 10,
+            BindingContext = background,
+            Children =
+            {
+                new Label { Text = "Background sync", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
+                Row("Sync in the background", "About every 15 minutes while the app is closed, with notifications for new cards and sync problems.",
+                    new Switch { OnColor = Palette.Accent }
+                        .Bind(Switch.IsToggledProperty, nameof(BackgroundSyncViewModel.IsOn), BindingMode.TwoWay)),
+                Row("Live sync", "Syncs changes as they happen. Uses more battery and shows a permanent notification.",
+                    new Switch { OnColor = Palette.Accent }
+                        .Bind(Switch.IsToggledProperty, nameof(BackgroundSyncViewModel.IsLive), BindingMode.TwoWay)
+                        .Bind(IsEnabledProperty, nameof(BackgroundSyncViewModel.IsOn))),
+                new Label { TextColor = Palette.TextMuted }
+                    .Bind(Label.TextProperty, nameof(BackgroundSyncViewModel.Note))
+                    .Bind(IsVisibleProperty, nameof(BackgroundSyncViewModel.HasNote))
             }
         };
     }
