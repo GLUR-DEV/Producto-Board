@@ -39,6 +39,8 @@ public static class MauiProgram
             action => MainThread.BeginInvokeOnMainThread(action)));
         builder.Services.AddSingleton(sp => new SettingsPageViewModel(
             AppInfo.Current.VersionString, sp.GetRequiredService<PhoneBoard>().Warning));
+        builder.Services.AddSingleton(sp => new CategoriesViewModel(
+            sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
         builder.Services.AddSingleton<SettingsPage>();
         builder.Services.AddSingleton<BoardTabs>();
         builder.Services.AddSingleton(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())

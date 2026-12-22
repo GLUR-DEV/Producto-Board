@@ -4,14 +4,14 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
 
-/// <summary>The Settings tab: pairing and the Tailscale help. Schedule and categories come in later slices.</summary>
+/// <summary>The Settings screen: pairing, categories and the Tailscale help. The daily schedule comes in a later slice.</summary>
 public sealed class SettingsPage : ContentPage
 {
     private const string Help = HelpText.Tailscale;
 
     private readonly PairingViewModel _pairing;
 
-    public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing)
+    public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, CategoriesViewModel categories)
     {
         _pairing = pairing;
         Title = "Settings";
@@ -55,9 +55,45 @@ public sealed class SettingsPage : ContentPage
                         .Bind(Label.TextProperty, nameof(SettingsPageViewModel.Warning))
                         .Bind(IsVisibleProperty, nameof(SettingsPageViewModel.HasWarning)),
                     pairingBox,
+                    CategoriesBox(categories),
                     new Label { Text = "Help with Tailscale", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
                     new Label { Text = Help, TextColor = Palette.TextMuted }
                 }
+            }
+        };
+    }
+
+    private View CategoriesBox(CategoriesViewModel categories)
+    {
+        var list = new VerticalStackLayout { Spacing = 4 }.Bind(BindableLayout.ItemsSourceProperty, nameof(CategoriesViewModel.Items));
+        BindableLayout.SetItemTemplate(list, new DataTemplate(() =>
+        {
+            var remove = new Button { Text = "Remove", BackgroundColor = Palette.Column, TextColor = Palette.Text, Padding = new Thickness(14, 6) };
+            var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+            row.Add(new Label { TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center }.Bind(Label.TextProperty, "."), 0);
+            row.Add(remove, 1);
+            remove.Clicked += async (_, _) =>
+            {
+                if (row.BindingContext is string name && await DisplayAlertAsync($"Remove \"{name}\"?",
+                        "Cards that use this category keep it.", "Remove", "Cancel"))
+                    categories.RemoveCommand.Execute(name);
+            };
+            return row;
+        }));
+
+        var name = Field("New category", nameof(CategoriesViewModel.NewName), Keyboard.Text);
+        name.MaxLength = Limits.Category;
+        return new VerticalStackLayout
+        {
+            Spacing = 10,
+            BindingContext = categories,
+            Children =
+            {
+                new Label { Text = "Categories", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
+                list, name,
+                new Button { Text = "Add category", BackgroundColor = Palette.Column, TextColor = Palette.Text }
+                    .Bind(Button.CommandProperty, nameof(CategoriesViewModel.AddCommand)),
+                new Label { TextColor = Palette.TextMuted }.Bind(Label.TextProperty, nameof(CategoriesViewModel.Message))
             }
         };
     }

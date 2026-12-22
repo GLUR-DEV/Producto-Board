@@ -8,5 +8,6 @@ internal static class PlatformTabs
 {
     public static void Configure(Microsoft.Maui.Controls.TabbedPage tabs) =>
         tabs.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>()
-            .SetToolbarPlacement(ToolbarPlacement.Top).SetIsSwipePagingEnabled(true);
+            // Paging is done by BoardSwipe, so that swiping a card does not change the page
+            .SetToolbarPlacement(ToolbarPlacement.Top).SetIsSwipePagingEnabled(false);
 }

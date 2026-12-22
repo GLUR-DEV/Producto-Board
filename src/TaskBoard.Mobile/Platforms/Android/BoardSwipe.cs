@@ -1,0 +1,109 @@
+using Android.App;
+using Android.Views;
+using Google.Android.Material.Tabs;
+using TaskBoard.Mobile.Views;
+using Rect = Android.Graphics.Rect;
+using View = Android.Views.View;
+
+namespace TaskBoard.Mobile;
+
+/// <summary>
+/// The board's sideways swipes. One that starts on the tab bar or near a screen edge changes the page;
+/// one that starts on a card moves the card. Handled here, before the views see the touch, because
+/// SwipeView does not get its touches reliably inside a refreshing list on a tabbed page.
+/// </summary>
+internal sealed class BoardSwipe(Activity activity)
+{
+    /// <summary>Wider than Android's own back gesture, which takes about the outer 24 dp.</summary>
+    private const float EdgeDp = 40, PageSwipeDp = 48;
+
+    private float _startX, _startY;
+    private bool _watching, _swiping;
+    private CardView? _card; // null while swiping means a page swipe
+
+    /// <summary>True when the touch belongs to a swipe and must not reach the views.</summary>
+    public bool Handle(MotionEvent e, Action<MotionEvent> sendToViews)
+    {
+        float density = activity.Resources?.DisplayMetrics?.Density ?? 1;
+        float dx = e.RawX - _startX, dy = e.RawY - _startY;
+        switch (e.ActionMasked)
+        {
+            case MotionEventActions.Down:
+                Reset();
+                (_startX, _startY) = (e.RawX, e.RawY);
+                if (Tabs is not { IsShowing: true } tabs) return false;
+                _watching = InPageZone(e, density);
+                if (!_watching)
+                {
+                    _card = tabs.FindCard(card => IsUnder(card, e));
+                    _watching = _card is not null;
+                }
+                return false;
+            case MotionEventActions.PointerDown when !_swiping:
+                Reset();
+                return false;
+            case MotionEventActions.Move when _watching:
+                float slop = ViewConfiguration.Get(activity)?.ScaledTouchSlop ?? 8 * density;
+                if (Math.Abs(dy) > slop && Math.Abs(dy) >= Math.Abs(dx)) Reset(); // scrolling the list
+                else if (Math.Abs(dx) > slop)
+                {
+                    (_watching, _swiping) = (false, true);
+                    // Let go of whatever was pressed, so it is not also tapped
+                    if (MotionEvent.Obtain(e) is { } cancel)
+                    {
+                        cancel.Action = MotionEventActions.Cancel;
+                        sendToViews(cancel);
+                        cancel.Recycle();
+                    }
+                }
+                return _swiping;
+            case MotionEventActions.Move when _swiping:
+                _card?.Drag(dx / density);
+                return true;
+            case MotionEventActions.Up when _swiping:
+                var swiped = _card;
+                (_swiping, _card) = (false, null);
+                if (swiped is not null) swiped.Release(dx / density);
+                else if (Math.Abs(dx) >= PageSwipeDp * density) Tabs?.ShowNeighbour(next: dx < 0);
+                return true;
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                Reset();
+                return false;
+            default:
+                return _swiping;
+        }
+    }
+
+    private void Reset()
+    {
+        if (_swiping) _card?.Release(0);
+        (_watching, _swiping, _card) = (false, false, null);
+    }
+
+    private static BoardTabs? Tabs => IPlatformApplication.Current?.Services.GetService<BoardTabs>();
+
+    private static bool IsUnder(CardView card, MotionEvent e)
+    {
+        var area = new Rect();
+        return card.Handler?.PlatformView is View { IsAttachedToWindow: true, IsShown: true } view
+            && view.GetGlobalVisibleRect(area) && area.Contains((int)e.GetX(), (int)e.GetY());
+    }
+
+    private bool InPageZone(MotionEvent e, float density)
+    {
+        if (activity.Window?.DecorView is not { } root || FindTabs(root) is not { } bar) return false;
+        var area = new Rect();
+        if (!bar.GetGlobalVisibleRect(area) || e.GetY() < area.Top) return false; // the toolbar is not a swipe zone
+        return e.GetY() <= area.Bottom || e.GetX() <= EdgeDp * density || e.GetX() >= root.Width - EdgeDp * density;
+    }
+
+    private static TabLayout? FindTabs(View view)
+    {
+        if (view is TabLayout tabs) return tabs;
+        if (view is ViewGroup group)
+            for (int i = 0; i < group.ChildCount; i++)
+                if (group.GetChildAt(i) is { } child && FindTabs(child) is { } found) return found;
+        return null;
+    }
+}

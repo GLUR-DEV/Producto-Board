@@ -264,14 +264,5 @@ internal sealed partial class MainForm
         if (dialog.OpenDailyTasks) EnterDailyMode();
     }
 
-    private IEnumerable<string> KnownCategories()
-    {
-        var board = Store.Snapshot();
-        return board.Categories.Where(c => !c.Removed).Select(c => c.Name)
-            .Concat(board.Cards.Concat(board.DailyTasks).Where(c => c.Deleted is null).Select(c => c.Category))
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-    }
+    private IEnumerable<string> KnownCategories() => Core.KnownCategories.ForPicker(Store.Snapshot());
 }

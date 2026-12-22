@@ -1,21 +1,36 @@
 using CommunityToolkit.Maui.Markup;
 using Microsoft.Maui.Controls.Shapes;
+using TaskBoard.Core;
 using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
 
-/// <summary>One column (TODO, DOING or DONE): the status chip over a pull-to-refresh list of cards.</summary>
+/// <summary>One column (TODO, DOING or DONE): the status chip, a pull-to-refresh list of cards, the add button and the undo bar.</summary>
 public sealed class ColumnPage : ContentPage
 {
-    public ColumnPage(BoardPageViewModel viewModel, string itemsPath, string titlePath, Func<Task> chipTapped)
+    private readonly BoardPageViewModel _viewModel;
+    private readonly CardStatus _status;
+    private readonly List<CardView> _cards = [];
+    private readonly Func<Guid?, Task> _edit;
+
+    /// <param name="edit">Opens the editor for a card, or for a new one when given null.</param>
+    public ColumnPage(BoardPageViewModel viewModel, CardStatus status, Func<Task> chipTapped, Func<Guid?, Task> edit)
     {
+        (_viewModel, _status, _edit) = (viewModel, status, edit);
+        var (itemsPath, titlePath) = status switch
+        {
+            CardStatus.Todo => (nameof(BoardPageViewModel.Todo), nameof(BoardPageViewModel.TodoTitle)),
+            CardStatus.Doing => (nameof(BoardPageViewModel.Doing), nameof(BoardPageViewModel.DoingTitle)),
+            _ => (nameof(BoardPageViewModel.Done), nameof(BoardPageViewModel.DoneTitle))
+        };
         BindingContext = viewModel;
         BackgroundColor = Palette.Window;
         this.Bind(TitleProperty, titlePath);
 
         var chipLabel = new Label { TextColor = Colors.White, FontSize = 13 }
             .Bind(Label.TextProperty, $"{nameof(BoardPageViewModel.Chip)}.{nameof(StatusChip.Text)}")
-            .SemanticDescription("Sync status. Tap for help.");
+            .Bind(SemanticProperties.DescriptionProperty, $"{nameof(BoardPageViewModel.Chip)}.{nameof(StatusChip.Text)}",
+                stringFormat: "Sync status: {0}");
         var chip = new Border
         {
             HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(16, 10, 16, 4),
@@ -29,7 +44,8 @@ public sealed class ColumnPage : ContentPage
         {
             SelectionMode = SelectionMode.None,
             ItemTemplate = new DataTemplate(CardTemplate),
-            Margin = new Thickness(16, 0)
+            Margin = new Thickness(16, 0),
+            Footer = new BoxView { HeightRequest = 80, Color = Colors.Transparent } // keeps the last card clear of the add button
         }.Bind(ItemsView.ItemsSourceProperty, itemsPath);
 
         var refresh = new RefreshView { Content = list, RefreshColor = Palette.Accent }
@@ -46,14 +62,55 @@ public sealed class ColumnPage : ContentPage
         var body = new Grid();
         body.Add(refresh);
         body.Add(empty);
+        var add = new Button
+        {
+            Text = "+", FontSize = 28, WidthRequest = 56, HeightRequest = 56, CornerRadius = 28, Padding = 0,
+            BackgroundColor = Palette.Accent, TextColor = Colors.White, Margin = 20,
+            HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.End
+        }.SemanticDescription("Add a card");
+        add.Clicked += async (_, _) => await _edit(null);
+        body.Add(add);
 
-        var grid = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) } };
+        var grid = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) } };
         grid.Add(chip, 0, 0);
         grid.Add(body, 0, 1);
+        grid.Add(UndoBar(), 0, 2);
         Content = grid;
     }
 
-    private static View CardTemplate()
+    private static View UndoBar()
+    {
+        var bar = new Grid
+        {
+            BackgroundColor = Palette.Column, Padding = new Thickness(16, 6), ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
+        }.Bind(IsVisibleProperty, nameof(BoardPageViewModel.HasPendingDelete));
+        bar.Add(new Label
+            { TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation }
+            .Bind(Label.TextProperty, nameof(BoardPageViewModel.PendingText)), 0);
+        bar.Add(new Button { Text = "Undo", TextColor = Palette.Accent, BackgroundColor = Colors.Transparent, FontAttributes = FontAttributes.Bold }
+            .Bind(Button.CommandProperty, nameof(BoardPageViewModel.UndoDeleteCommand)), 1);
+        return bar;
+    }
+
+    /// <summary>The first card for which <paramref name="hit"/> is true. The list reuses its few card views.</summary>
+    public CardView? FindCard(Func<CardView, bool> hit) => _cards.Find(card => hit(card));
+
+    private View CardTemplate()
+    {
+        var face = CardFace();
+        var card = new CardView(face, _status, _viewModel.Move);
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) =>
+        {
+            if (card.BindingContext is CardDisplay shown) await _edit(shown.Id);
+        };
+        face.GestureRecognizers.Add(tap);
+        _cards.Add(card);
+        return card;
+    }
+
+    private static Border CardFace()
     {
         var category = new Label { FontSize = 11, TextColor = Palette.TextMuted }
             .Bind(Label.TextProperty, nameof(CardDisplay.CategoryText))
@@ -83,7 +140,7 @@ public sealed class ColumnPage : ContentPage
         {
             BackgroundColor = Palette.Card, Stroke = Palette.CardBorder, StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            Padding = 12, Margin = new Thickness(0, 0, 0, 10),
+            Padding = 12,
             Content = new VerticalStackLayout { Spacing = 4, Children = { category, title, description, footer } }
         }.Bind(SemanticProperties.DescriptionProperty, nameof(CardDisplay.AccessibleText));
     }

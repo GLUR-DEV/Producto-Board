@@ -3,18 +3,28 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Runtime;
+using Android.Views;
 using TaskBoard.Mobile.Services;
 
 namespace TaskBoard.Mobile;
 
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, ScreenOrientation = ScreenOrientation.Portrait,
-    LaunchMode = LaunchMode.SingleTop,
+    LaunchMode = LaunchMode.SingleTop, WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode
         | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 [IntentFilter(new[] { Intent.ActionView }, Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
     DataScheme = "taskboard", DataHost = "pair")]
 public class MainActivity : MauiAppCompatActivity
 {
+    private BoardSwipe? _boardSwipe;
+
+    public override bool DispatchTouchEvent(MotionEvent? e)
+    {
+        _boardSwipe ??= new BoardSwipe(this);
+        if (e is not null && _boardSwipe.Handle(e, cancel => base.DispatchTouchEvent(cancel))) return true;
+        return base.DispatchTouchEvent(e);
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);

@@ -19,6 +19,7 @@ public sealed class App(NavigationPage root, SettingsPage settings, PhoneBoard b
         };
         window.Stopped += (_, _) =>
         {
+            boardViewModel.CancelPendingDelete(); // hidden during the undo time: the card stays
             board.Flush();
             sync.Stop();
         };

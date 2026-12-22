@@ -15,7 +15,10 @@ A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 1
 - Pairing uses a one-time code shown as XXXXX-XXXXX, valid for 5 minutes, and issues a bearer token; attempts are rate-limited.
 - Overwritten values and rejected records are logged in `sync-log.json` and kept for 30 days.
 - A phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
-- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the three columns TODO, DOING, and DONE in the shared sort order, each with its count, plus a status chip and Sync now; its Settings tab shows the app version, any start-up warning, and pairing controls (PC name, code, and phone name, Scan QR code, Pair, and Unpair, plus pairing status; unpairing keeps the board on the phone). A `taskboard://pair` link fills in the pairing fields and opens Settings.
+- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the three columns TODO, DOING, and DONE in the shared sort order, each with its count, plus a status chip and Sync now; its Settings tab shows the app version, any start-up warning, pairing controls (PC name, code, and phone name, Scan QR code, Pair, and Unpair, plus pairing status; unpairing keeps the board on the phone), and categories (add and remove; cards that use a removed category keep it). A `taskboard://pair` link fills in the pairing fields and opens Settings.
+- On the phone, swipe a card sideways to move it forward or back between columns, and tap a card to open its editor. Tap + at the bottom of a column to add a new card.
+- On the phone, a deleted card waits a few seconds before being removed; tap Undo to bring it back while it can still be undone.
+- On the phone, tap a resource link or a GitHub link to open it in the browser or in the app.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
