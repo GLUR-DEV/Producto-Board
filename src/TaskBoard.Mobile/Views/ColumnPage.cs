@@ -62,12 +62,7 @@ public sealed class ColumnPage : ContentPage
         var body = new Grid();
         body.Add(refresh);
         body.Add(empty);
-        var add = new Button
-        {
-            Text = "+", FontSize = 28, WidthRequest = 56, HeightRequest = 56, CornerRadius = 28, Padding = 0,
-            BackgroundColor = Palette.Accent, TextColor = Colors.White, Margin = 20,
-            HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.End
-        }.SemanticDescription("Add a card");
+        var add = AddButton("Add a card");
         add.Clicked += async (_, _) => await _edit(null);
         body.Add(add);
 
@@ -78,18 +73,26 @@ public sealed class ColumnPage : ContentPage
         Content = grid;
     }
 
-    private static View UndoBar()
+    internal static Button AddButton(string description) => new Button
+    {
+        Text = "+", FontSize = 28, WidthRequest = 56, HeightRequest = 56, CornerRadius = 28, Padding = 0,
+        BackgroundColor = Palette.Accent, TextColor = Colors.White, Margin = 20,
+        HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.End
+    }.SemanticDescription(description);
+
+    /// <summary>Shown while a deleted card or daily task can still be brought back.</summary>
+    internal static View UndoBar()
     {
         var bar = new Grid
         {
             BackgroundColor = Palette.Column, Padding = new Thickness(16, 6), ColumnSpacing = 8,
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }
-        }.Bind(IsVisibleProperty, nameof(BoardPageViewModel.HasPendingDelete));
+        }.Bind(IsVisibleProperty, nameof(CardListViewModel.HasPendingDelete));
         bar.Add(new Label
             { TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation }
-            .Bind(Label.TextProperty, nameof(BoardPageViewModel.PendingText)), 0);
+            .Bind(Label.TextProperty, nameof(CardListViewModel.PendingText)), 0);
         bar.Add(new Button { Text = "Undo", TextColor = Palette.Accent, BackgroundColor = Colors.Transparent, FontAttributes = FontAttributes.Bold }
-            .Bind(Button.CommandProperty, nameof(BoardPageViewModel.UndoDeleteCommand)), 1);
+            .Bind(Button.CommandProperty, nameof(CardListViewModel.UndoDeleteCommand)), 1);
         return bar;
     }
 
@@ -110,7 +113,8 @@ public sealed class ColumnPage : ContentPage
         return card;
     }
 
-    private static Border CardFace()
+    /// <summary>How a card or daily task looks in a list.</summary>
+    internal static Border CardFace()
     {
         var category = new Label { FontSize = 11, TextColor = Palette.TextMuted }
             .Bind(Label.TextProperty, nameof(CardDisplay.CategoryText))

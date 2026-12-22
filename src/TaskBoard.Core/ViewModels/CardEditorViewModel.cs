@@ -17,7 +17,7 @@ public sealed partial class ResourceRow : ObservableObject
     public bool IsWeb => Kind == ResourceKind.Web;
 }
 
-/// <summary>The card editor, for a new card or an existing one. Same rules and wording as the desktop dialog.</summary>
+/// <summary>The editor for a card or a daily task, new or existing. Same rules and wording as the desktop dialog.</summary>
 public sealed partial class CardEditorViewModel : ObservableObject
 {
     private readonly BoardStore _store;
@@ -36,8 +36,10 @@ public sealed partial class CardEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] private string _error = "";
 
     /// <param name="before">A snapshot of the card to edit, or null for a new one.</param>
-    public CardEditorViewModel(BoardStore store, CardRecord? before, DateOnly today)
+    /// <param name="daily">Edits the daily task list, where every task is "Due today" on the day it is added.</param>
+    public CardEditorViewModel(BoardStore store, CardRecord? before, DateOnly today, bool daily = false)
     {
+        IsDaily = daily;
         (_store, _before, _today) = (store, before, today);
         Categories = KnownCategories.ForPicker(store.Snapshot());
         DueDate = (before?.DueDate ?? today).ToDateTime(TimeOnly.MinValue);
@@ -49,6 +51,7 @@ public sealed partial class CardEditorViewModel : ObservableObject
             foreach (var r in before.Resources)
                 Resources.Add(new ResourceRow { Label = r.Label, Address = r.Url, Kind = r.Kind });
         }
+        if (daily) IsSameDay = true;
         Resources.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanAddResource));
         _initial = Signature();
     }
@@ -56,6 +59,10 @@ public sealed partial class CardEditorViewModel : ObservableObject
     public ObservableCollection<ResourceRow> Resources { get; } = [];
     public IReadOnlyList<string> Categories { get; }
     public bool IsNew => _before is null;
+    public bool IsDaily { get; }
+
+    /// <summary>"card" or "daily task", for titles, buttons and messages.</summary>
+    public string Kind => IsDaily ? "daily task" : "card";
     public Guid? CardId => _before?.Id;
     public bool CanPickDate => !IsSameDay;
     public bool CanAddResource => Resources.Count < Limits.Resources;
@@ -127,8 +134,8 @@ public sealed partial class CardEditorViewModel : ObservableObject
             CompletedDate = _before?.CompletedDate,
             DailySourceId = _before?.DailySourceId
         };
-        if (_before is null) _store.AddCard(card);
-        else if (!_store.Update(_before, card)) return SaveResult.DeletedElsewhere;
+        if (_before is null) _ = IsDaily ? _store.AddDaily(card) : _store.AddCard(card);
+        else if (!_store.Update(_before, card, IsDaily)) return SaveResult.DeletedElsewhere;
         _store.AddCategory(card.Category);
         return SaveResult.Saved;
     }

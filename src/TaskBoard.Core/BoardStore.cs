@@ -142,16 +142,17 @@ public sealed class BoardStore
         return tasks.Count > 0;
     });
 
-    public void SetSchedule(IEnumerable<DayOfWeek> days, string time) => Commit(() =>
+    /// <summary>Null leaves that part as it is, so an edit to one never overwrites the other.</summary>
+    public void SetSchedule(IEnumerable<DayOfWeek>? days, string? time) => Commit(() =>
     {
-        var list = days.Distinct().Order().ToList();
+        var list = days?.Distinct().Order().ToList();
         bool changed = false;
-        if (_doc.DailyDays.Value is not { } old || !old.SequenceEqual(list))
+        if (list is not null && (_doc.DailyDays.Value is not { } old || !old.SequenceEqual(list)))
         {
             _doc.DailyDays = new() { Value = list, Stamp = _clock.Next(), Seq = ++_seq };
             changed = true;
         }
-        if (_doc.DailyTime.Value != time)
+        if (time is not null && _doc.DailyTime.Value != time)
         {
             _doc.DailyTime = new() { Value = time, Stamp = _clock.Next(), Seq = ++_seq };
             changed = true;

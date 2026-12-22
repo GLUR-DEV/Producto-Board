@@ -1,4 +1,5 @@
 using System.Security;
+using DailySchedule = TaskBoard.Core.DailySchedule;
 using TaskBoard.Models;
 using TaskBoard.Widgets;
 
@@ -89,16 +90,12 @@ internal sealed partial class MainForm
     /// <summary>A new schedule, from here or a phone, never makes up a moment that already passed.</summary>
     private void UpdateSchedule(Core.BoardDocument board)
     {
-        var (days, time) = Schedule(board);
+        var (days, time) = DailySchedule.Of(board);
         string key = $"{string.Join(",", days)} {time}";
         if (key == _scheduleKey) return;
         _scheduleKey = key;
         _lastDailyRun = DailySchedule.LastOccurrence(DateTime.Now, days, time) ?? DateTime.MinValue;
     }
-
-    private static (List<DayOfWeek> Days, TimeSpan Time) Schedule(Core.BoardDocument board) =>
-        (board.DailyDays.Value ?? DailySchedule.AllDays(),
-         TimeSpan.TryParseExact(board.DailyTime.Value, @"hh\:mm", null, out var time) ? time : DailySchedule.DefaultTime);
 
     private DialogResult ShowModal(Form dialog)
     {
@@ -195,7 +192,7 @@ internal sealed partial class MainForm
         _selected = null;
         _outer.Visible = false;
         _dailyPanel.Visible = true;
-        var (days, time) = Schedule(Store.Snapshot());
+        var (days, time) = DailySchedule.Of(Store.Snapshot());
         _dailyHint.Text = $"Cards here are added to TODO {DailySchedule.Describe(days, time)}. "
             + "Change this in File > Settings.";
         RefreshCurrent();
@@ -213,7 +210,7 @@ internal sealed partial class MainForm
     private void OnDailyTick(object? sender, EventArgs e)
     {
         var now = DateTime.Now;
-        var (days, time) = Schedule(Store.Snapshot());
+        var (days, time) = DailySchedule.Of(Store.Snapshot());
         if (DailySchedule.LastOccurrence(now, days, time) is { } at && at > _lastDailyRun)
         {
             _lastDailyRun = at;
@@ -241,7 +238,7 @@ internal sealed partial class MainForm
 
     private void ShowSettings()
     {
-        var (days, time) = Schedule(Store.Snapshot());
+        var (days, time) = DailySchedule.Of(Store.Snapshot());
         using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time);
         if (ShowModal(dialog) != DialogResult.OK) return;
 
@@ -258,7 +255,7 @@ internal sealed partial class MainForm
         }
 
         _settings.MinimizeToTray = dialog.MinimizeToTray;
-        Store.SetSchedule(dialog.DailyDays, dialog.DailyTime.ToString(@"hh\:mm"));
+        Store.SetSchedule(dialog.DailyDays, DailySchedule.ToText(dialog.DailyTime));
         _message.Text = _settings.TrySave() ? "Settings saved" : "Could not save the settings file";
 
         if (dialog.OpenDailyTasks) EnterDailyMode();

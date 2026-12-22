@@ -1,7 +1,7 @@
-namespace TaskBoard.Models;
+namespace TaskBoard.Core;
 
 /// <summary>The presets offered by the frequency drop-down in the settings.</summary>
-internal enum DailyFrequency
+public enum DailyFrequency
 {
     Daily,
     Weekdays,
@@ -9,8 +9,11 @@ internal enum DailyFrequency
     Custom
 }
 
-/// <summary>When the daily tasks are added to TODO: which weekdays, and at what time of day.</summary>
-internal static class DailySchedule
+/// <summary>
+/// When the daily tasks are added to TODO: which weekdays, and at what time of day. Shared by the PC and
+/// phone settings; only the PC runs it.
+/// </summary>
+public static class DailySchedule
 {
     /// <summary>Default time of day: just past midnight (12:01 AM).</summary>
     public static readonly TimeSpan DefaultTime = new(0, 1, 0);
@@ -33,6 +36,14 @@ internal static class DailySchedule
     public static List<DayOfWeek> AllDays() => Week.ToList();
 
     public static List<DayOfWeek> WeekdaysOnly() => Workdays.ToList();
+
+    /// <summary>The board's schedule, with the defaults for whatever was never set.</summary>
+    public static (List<DayOfWeek> Days, TimeSpan Time) Of(BoardDocument board) =>
+        (board.DailyDays.Value ?? AllDays(),
+         TimeSpan.TryParseExact(board.DailyTime.Value, @"hh\:mm", null, out var time) ? time : DefaultTime);
+
+    /// <summary>The way the board file holds the time: 24 hour hh:mm.</summary>
+    public static string ToText(TimeSpan time) => time.ToString(@"hh\:mm");
 
     public static string ShortName(DayOfWeek day) => day switch
     {

@@ -41,6 +41,11 @@ public static class MauiProgram
             AppInfo.Current.VersionString, sp.GetRequiredService<PhoneBoard>().Warning));
         builder.Services.AddSingleton(sp => new CategoriesViewModel(
             sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
+        builder.Services.AddSingleton(sp => new ScheduleViewModel(
+            sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
+        builder.Services.AddSingleton(sp => new DailyTasksViewModel(
+            sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
+        builder.Services.AddSingleton<DailyTasksPage>();
         builder.Services.AddSingleton<SettingsPage>();
         builder.Services.AddSingleton<BoardTabs>();
         builder.Services.AddSingleton(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())

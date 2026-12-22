@@ -27,6 +27,14 @@ public sealed record CardDisplay(Guid Id, string Title, string CategoryText, str
             : overdue ? $"Overdue {Date(card.DueDate)}"
             : $"Due {Date(card.DueDate)}";
 
+        return Create(card, date, overdue);
+    }
+
+    /// <summary>A daily task shows "Daily" in place of a date and is never overdue, as on the desktop.</summary>
+    public static CardDisplay FromDaily(CardRecord task) => Create(task, "Daily", false);
+
+    private static CardDisplay Create(CardRecord card, string date, bool overdue)
+    {
         // Line breaks would use up the two preview lines
         string description = Regex.Replace(card.Description ?? "", @"\s*[\r\n]+\s*", " ").Trim();
         return new(card.Id, card.Title, (card.Category ?? "").Trim().ToUpperInvariant(), description,

@@ -1,106 +1,157 @@
 # Task Board
 
-A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 10.
+A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
+
+Current version: 1.1.5
 
 ## Features
-- Create, edit, and delete cards with title, category, description, resource links (up to 5), GitHub link, due date, and priority.
-- Drag cards between TODO, DOING, and DONE columns or reorder them within a column.
+
+### Both apps
+- Create, edit, and delete cards with a title, category, description, priority, due date, up to 5 resource links, and a GitHub repository (`owner/repo`).
+- Cards sort themselves: TODO and DOING by priority, then due date, then title; DONE by most recently completed. The order is the same on the PC and the phone.
 - Moving a card to DONE sets the completed date; moving it out clears it.
-- Import and export boards.
-- Dark theme with a custom title bar and dark scrollbars.
-- Click a card's GitHub link or resource links to open them (web links in the browser, files and folders with their default app; programs ask for confirmation first).
-- A card can be a "same day / daily" card: due the day it is created, shown as "Due today".
-- A TODO or DOING card whose due date is before today is shown as "Overdue" followed by the due date; daily templates and DONE cards never are.
-- A local sync server (`TaskBoard.Server`) serves pairing, sync, and events endpoints on localhost and the device's tailnet name, so paired devices can sync the board.
-- Pairing uses a one-time code shown as XXXXX-XXXXX, valid for 5 minutes, and issues a bearer token; attempts are rate-limited.
-- Overwritten values and rejected records are logged in `sync-log.json` and kept for 30 days.
-- A phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
-- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the three columns TODO, DOING, and DONE in the shared sort order, each with its count, plus a status chip and Sync now; its Settings tab shows the app version, any start-up warning, pairing controls (PC name, code, and phone name, Scan QR code, Pair, and Unpair, plus pairing status; unpairing keeps the board on the phone), and categories (add and remove; cards that use a removed category keep it). A `taskboard://pair` link fills in the pairing fields and opens Settings.
-- On the phone, swipe a card sideways to move it forward or back between columns, and tap a card to open its editor. Tap + at the bottom of a column to add a new card.
-- On the phone, a deleted card waits a few seconds before being removed; tap Undo to bring it back while it can still be undone.
-- On the phone, tap a resource link or a GitHub link to open it in the browser or in the app.
+- A "same day / daily" card is due the day it is created and shows "Due today". A TODO or DOING card past its due date shows "Overdue" and the date.
+- Daily tasks: a list of tasks that the PC copies to TODO on a schedule you choose.
+- Categories you use are remembered and offered in the card editor.
+- Changes are saved automatically.
 
-## Installation
-The project targets .NET 10 on Windows. Build and run with the .NET SDK:
+### Desktop only
+- Import and export boards as JSON files.
+- Run on startup, and minimize to the system tray.
+- A built-in sync server that phones pair with.
 
-```bash
-dotnet build src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
-dotnet run --project src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
-```
+### Phone only
+- Swipe cards between columns, and undo a delete for 5 seconds.
+- Pair by QR code, link, or typed code.
+- Works offline: changes are kept and synced when the PC can be reached.
 
-The output is a Windows executable named `TaskBoard`. The `.gitignore` excludes `bin/`, `obj/`, `.vs/`, and `*.user`.
+## Requirements
+- **Desktop:** Windows and .NET 10.
+- **Phone:** Android 10 (API 29) or newer. Phones only, portrait only.
+- **Sync:** Tailscale on the PC and the phone, signed in to the same account.
 
-## Usage
+## Desktop app
 
-### New card
-Choose File > New card or press Ctrl+N. Enter the title, description, resource links, due date, and priority in the "New card" dialog, then select Save. The card is added to the TODO column, scrolled into view, and the board is marked unsaved.
+### Cards
+- **New card:** File > New card, Ctrl+N, or the add button in TODO. New cards go to TODO.
+- **Edit:** double-click a card, select it and press F2, or right-click it and choose Edit card.
+- **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
+- **Move:** drag a card to another column. Its place in the column is automatic.
+- **Open links:** click a resource link or the GitHub link on a card. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
 
-### Edit a card
-Select a card, press F2, or double-click it. You can also right-click a card and choose Edit card. The "Edit card" dialog opens with the card's current values, including resource links. Saving updates the card in place and scrolls it into view.
+### Daily tasks
+Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.
 
-### Delete a card
-Select a card and press Delete, or right-click it and choose Delete card. Confirm the deletion. The card is removed and the board is marked unsaved.
+At the set time the PC removes the older copies and adds new ones to TODO, due that day. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
 
-### Move a card
-Drag a card to another column or to a new position in the same column. The target column highlights while dragging. Moving a card into DONE records today's date as the completed date; moving it out clears the completed date.
+### Import and export
+- **File > Import...** adds cards and daily tasks as copies, and can replace the daily schedule. You choose which parts to import.
+- **File > Export...** saves the board to a JSON file.
 
-### Import a board
-Choose File > Import... to import a board.
+### Settings, tray, and closing
+- File > Settings also has "Run on startup" and "Minimize to tray when closed".
+- With the tray option on, closing the window hides the app in the tray. File > Exit always quits.
+- View > Status bar shows or hides the status bar. It is always shown when the app starts.
+- Help > About shows the version.
 
-### Export a board
-Choose File > Export... to export a board.
+## Phone app
 
-### Sync
-Choose File > Sync... to open the sync window. Turn "Sync server on" to start the local server on the chosen port (default 47820). The window shows the server status and the last phone sync time, detects Tailscale, and shows the `tailscale serve` command to expose the server on your tailnet. Use "Pair a phone" to show a one-time code, with a QR code when a tailnet name is detected. Paired phones are listed with their last-seen time and can be revoked. The last 50 sync events are shown under "Sync activity".
+### Board
+- TODO, DOING, and DONE are tabs, each with its card count. Swipe from the tab bar or a screen edge, or tap a tab, to change column.
+- Swipe a card right to move it forward and left to move it back.
+- Tap a card to edit it, or tap + to add one.
+- Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
+- Web and GitHub links have an Open button in the editor, which asks whether to use the browser or stay in the app. File and folder paths can be edited but not opened.
+- The status chip shows the sync state. Tap it for help or details when something is wrong. Pull down or tap Sync now to sync at once.
 
-### Exit
-Choose File > Exit to always quit the app. If the latest changes could not be saved, you are asked whether to close anyway. Closing the window with the close button or Alt+F4 hides the app in the tray instead when "Minimize to tray" is on; reopen it from the tray icon.
+### Settings
+Open Settings from the board's toolbar. It has:
+- pairing, unpairing, and the phone's name
+- the daily schedule, and "Change daily tasks" to add, edit, and delete daily tasks
+- categories, to add or remove (cards that use a removed category keep it)
+- help with Tailscale
 
-### View
-Choose View > Status bar to show or hide the status bar at the bottom of the window. When the sync server is on, the status bar shows its status and the last phone sync time.
+The phone changes the daily tasks and schedule, but only the PC adds them to TODO.
 
-### Help
-Choose Help > About to show the application version.
+### Not available yet
+The phone syncs only while the app is open. Background sync and notifications are planned.
 
-## Settings
-Choose File > Settings to open the settings dialog. It lets you turn "Run on startup" on or off and choose whether closing the window hides the app in the tray ("Minimize to tray"). It also lets you set when daily tasks are added to TODO: the frequency, the weekdays, and the time of day. Use "Change daily tasks" to open the daily task list. The app remembers categories you use and offers them in the card editor. The status bar is toggled from View > Status bar; it is shown by default and is not saved between sessions.
+## Set up sync
+1. Install Tailscale on the PC and the phone, and sign in to the same account on both.
+2. On the PC, choose File > Sync... and turn "Sync server on". The default port is 47820.
+3. Run the `tailscale serve` command shown in that window. The server itself listens only on the PC, and this command makes it reachable on your tailnet.
+4. Choose "Pair a phone" to show a one-time code, valid for 5 minutes, with a QR code when the PC's tailnet name is known.
+5. On the phone, open Settings and scan the QR code, or type the PC name and code and tap Pair.
+
+The Sync window also lists paired phones, which you can revoke, and the last 50 sync events.
+
+**Good to know**
+- A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe them first. Unpairing keeps the board on the phone.
+- Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins.
+- The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
+- Replaced values and rejected records are logged on the PC in `sync-log.json` for 30 days.
+
+## Where data is kept
+- **PC:** `%AppData%\TaskBoard`. `board.json` holds the board and `settings.json` holds this PC's settings, which are never synced.
+- **Phone:** the app's private folder. The pairing token is kept in Android's secure storage. Uninstalling the app deletes the phone's board.
 
 ## Development
 
-Run:
+Install the .NET 10 SDK. The phone app also needs the MAUI Android workload, a JDK, and the Android SDK:
+
+```bash
+dotnet workload install maui-android
+```
+
+Run the desktop app:
+
 ```bash
 dotnet run --project src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
 ```
 
-Build:
+Build and test everything except the phone app:
+
 ```bash
-dotnet build src/TaskBoard.Desktop/TaskBoard.Desktop.csproj
+dotnet build TaskBoard.NoMobile.slnf -c Release
+dotnet test TaskBoard.NoMobile.slnf -c Release --no-build
 ```
 
-The project uses `Microsoft.NET.Sdk`, targets `net10.0-windows`, and enables Windows Forms. It also sets `EnableWindowsTargeting` so it can be built on non-Windows machines for CI. The default font is Segoe UI, 9pt, and high DPI mode is system aware.
+Build the phone app and start it on a connected device or emulator:
+
+```bash
+dotnet build src/TaskBoard.Mobile/TaskBoard.Mobile.csproj -f net10.0-android -t:Run
+```
+
+Build an APK:
+
+```bash
+dotnet publish src/TaskBoard.Mobile/TaskBoard.Mobile.csproj -f net10.0-android -c Release -o output/apk
+```
+
+An APK installs over an earlier one only if both were signed with the same key. A local build uses your debug key.
+
+### CI
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` or `master` and on pull requests. It builds and tests the Windows projects, and builds the APK as the `task-board-apk` artifact. The APK is signed with the fixed keystore when the `ANDROID_KEYSTORE_BASE64` secret is set, and with a debug key otherwise.
+
+### Versions
+The version for all projects is in `Directory.Build.props`. For each phone release, also raise `ApplicationVersion` in `TaskBoard.Mobile.csproj` by one.
 
 ## Project structure
-- `src/TaskBoard.Core/BoardMerger.cs` — merges local and incoming board documents, resolving field conflicts by timestamp and logging overwrites.
-- `src/TaskBoard.Core/SortRules.cs` — shared sort order for card columns and daily tasks.
-- `src/TaskBoard.Desktop/Models/ResourceOpener.cs` — resource links: web links and file or folder paths, validation and opening.
-- `src/TaskBoard.Desktop/Models/TaskItem.cs` — card data model, priority and status enums.
-- `src/TaskBoard.Desktop/Program.cs` — application entry point that starts `MainForm`; only one copy can run at a time, and a second copy asks the running copy to show itself.
-- `src/TaskBoard.Desktop/ServerController.cs` — starts and stops the sync server inside the desktop app; exposes status, last sync, pairing, and the sync log.
-- `src/TaskBoard.Desktop/SingleInstance.cs` — enforces single-instance behavior; a second copy signals the running copy to come to the front.
-- `src/TaskBoard.Desktop/Tailscale.cs` — detects Tailscale and reads the device's DNS name.
-- `src/TaskBoard.Desktop/TaskBoard.Desktop.csproj` — .NET 10 Windows Forms project file; references TaskBoard.Server and ASP.NET Core.
-- `src/TaskBoard.Desktop/Theme.cs` — dark theme colors, fonts, and native helpers for the title bar and controls.
-- `src/TaskBoard.Desktop/Views/CardEditorForm.cs` — new and edit card dialog.
-- `src/TaskBoard.Desktop/Views/MainForm.cs` — main window, menu bar, status bar, columns, and file commands; File > Sync opens the sync window.
-- `src/TaskBoard.Desktop/Views/SyncForm.cs` — File > Sync window: server on/off, port, Tailscale, pairing, paired phones, and sync activity.
-- `src/TaskBoard.Desktop/Widgets/CardControl.cs` — individual card with select, edit, and drag behavior.
-- `src/TaskBoard.Desktop/Widgets/ColumnPanel.cs` — board column with header, card list, drop highlight, and optional add button.
-- `src/TaskBoard.Desktop/Widgets/DarkChrome.cs` — dark menu and toolbar renderer and the splitter control.
-- `src/TaskBoard.Desktop/Widgets/SmallWidgets.cs` — rounded button.
-- `src/TaskBoard.Core/SyncLog.cs` — sync log of overwritten values and rejected records, kept 30 days.
-- `src/TaskBoard.Core/SyncClient.cs` — sync client: pairing, sync loop, event stream, backoff, and sync state.
-- `src/TaskBoard.Core/SyncTransport.cs` — sync transport: `ISyncTransport` and HTTP client to the PC's pairing, sync, ping, and events endpoints.
-- `src/TaskBoard.Server/TaskBoard.Server.csproj` — ASP.NET Core server project targeting .NET 10.
-- `src/TaskBoard.Server/Pairing.cs` — device pairing: one-time codes, bearer tokens, rate limiting, and revocation.
-- `src/TaskBoard.Server/SyncServer.cs` — `/api/v1/ping`, `/api/v1/pair`, `/api/v1/sync`, and `/api/v1/events` endpoints.
-- `src/TaskBoard.Mobile/TaskBoard.Mobile.csproj` — mobile client project.
+
+| Folder | Contents |
+|---|---|
+| `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, and the sync client |
+| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic, kept here so it can be tested without a phone |
+| `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
+| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, link opening, and token storage |
+| `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |
+| `tests/TaskBoard.Core.Tests` | Tests for board data, merging, and the schedule |
+| `tests/TaskBoard.Server.Tests` | Tests for pairing, the server, and the sync client |
+| `tests/TaskBoard.ViewModels.Tests` | Tests for the phone's screen logic, pairing, and sync control |
+
+Good places to start:
+- `BoardStore.cs` (Core): the one owner of the board; every change goes through it.
+- `BoardMerger.cs` (Core): the merge rules.
+- `SyncClient.cs` (Core) and `SyncServer.cs` (Server): the two ends of sync.
+- `MainForm.Board.cs` (Desktop): what the desktop does with cards and daily tasks.
+- `MauiProgram.cs` (Mobile): how the phone app is put together.

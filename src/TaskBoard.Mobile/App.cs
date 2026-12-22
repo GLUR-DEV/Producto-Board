@@ -6,7 +6,7 @@ using TaskBoard.Mobile.Views;
 namespace TaskBoard.Mobile;
 
 public sealed class App(NavigationPage root, SettingsPage settings, PhoneBoard board, PairingViewModel pairing,
-    SyncController sync, BoardPageViewModel boardViewModel) : Microsoft.Maui.Controls.Application
+    SyncController sync, BoardPageViewModel boardViewModel, DailyTasksViewModel dailyViewModel) : Microsoft.Maui.Controls.Application
 {
     protected override Window CreateWindow(IActivationState? activationState)
     {
@@ -20,6 +20,7 @@ public sealed class App(NavigationPage root, SettingsPage settings, PhoneBoard b
         window.Stopped += (_, _) =>
         {
             boardViewModel.CancelPendingDelete(); // hidden during the undo time: the card stays
+            dailyViewModel.CancelPendingDelete();
             board.Flush();
             sync.Stop();
         };
@@ -29,6 +30,7 @@ public sealed class App(NavigationPage root, SettingsPage settings, PhoneBoard b
         {
             if (!pairing.ApplyLink(url)) return;
             if (!root.Navigation.NavigationStack.Contains(settings)) await root.PushAsync(settings);
+            else while (root.CurrentPage != settings) await root.PopAsync(); // the daily tasks may be on top
         }));
         return window;
     }

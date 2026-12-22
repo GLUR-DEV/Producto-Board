@@ -7,16 +7,24 @@ namespace TaskBoard.Mobile.Views;
 
 public enum EditorResult { Cancelled, Saved, Delete }
 
-/// <summary>New card and Edit card. Modal, so the only ways out are Save, Delete and Cancel (or back).</summary>
+/// <summary>New and Edit, for a card or a daily task. Modal, so the only ways out are Save, Delete and Cancel (or back).</summary>
 public sealed class CardEditorPage : ContentPage
 {
     private readonly CardEditorViewModel _viewModel;
     private readonly TaskCompletionSource<EditorResult> _result = new();
     private bool _asking;
 
-    public Task<EditorResult> Result => _result.Task;
+    /// <summary>Opens the editor over the current page and closes it again when the person is done.</summary>
+    public static async Task<EditorResult> ShowAsync(INavigation navigation, CardEditorViewModel viewModel)
+    {
+        var page = new CardEditorPage(viewModel);
+        await navigation.PushModalAsync(page);
+        var result = await page._result.Task;
+        await navigation.PopModalAsync();
+        return result;
+    }
 
-    public CardEditorPage(CardEditorViewModel viewModel)
+    private CardEditorPage(CardEditorViewModel viewModel)
     {
         _viewModel = viewModel;
         BindingContext = viewModel;
@@ -28,7 +36,7 @@ public sealed class CardEditorPage : ContentPage
         save.Clicked += async (_, _) => await SaveAsync();
         var heading = new Label
         {
-            Text = viewModel.IsNew ? "New card" : "Edit card", TextColor = Palette.Text, FontSize = 18,
+            Text = $"{(viewModel.IsNew ? "New" : "Edit")} {viewModel.Kind}", TextColor = Palette.Text, FontSize = 18,
             FontAttributes = FontAttributes.Bold, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center
         };
         var header = new Grid
@@ -57,12 +65,23 @@ public sealed class CardEditorPage : ContentPage
             TextColor = Palette.Text, BackgroundColor = Palette.Field
         }.Bind(Picker.SelectedItemProperty, nameof(CardEditorViewModel.Priority), BindingMode.TwoWay)
             .SemanticDescription("Priority"));
-        form.Add(Caption("Due date"));
-        form.Add(new DatePicker { Format = "dd MMM yyyy", TextColor = Palette.Text, BackgroundColor = Palette.Field }
-            .Bind(DatePicker.DateProperty, nameof(CardEditorViewModel.DueDate), BindingMode.TwoWay)
-            .Bind(IsEnabledProperty, nameof(CardEditorViewModel.CanPickDate))
-            .SemanticDescription("Due date"));
-        form.Add(SameDayRow());
+        if (viewModel.IsDaily)
+        {
+            form.Add(new Label
+            {
+                Text = "Added to TODO as \"Due today\" on each day of the schedule.", TextColor = Palette.TextMuted,
+                Margin = new Thickness(0, 6, 0, 0)
+            });
+        }
+        else
+        {
+            form.Add(Caption("Due date"));
+            form.Add(new DatePicker { Format = "dd MMM yyyy", TextColor = Palette.Text, BackgroundColor = Palette.Field }
+                .Bind(DatePicker.DateProperty, nameof(CardEditorViewModel.DueDate), BindingMode.TwoWay)
+                .Bind(IsEnabledProperty, nameof(CardEditorViewModel.CanPickDate))
+                .SemanticDescription("Due date"));
+            form.Add(SameDayRow());
+        }
         form.Add(Caption("Description"));
         form.Add(new Editor
         {
@@ -83,7 +102,7 @@ public sealed class CardEditorPage : ContentPage
         {
             var delete = new Button
             {
-                Text = "Delete card", TextColor = Palette.Error, BackgroundColor = Palette.Column,
+                Text = $"Delete {viewModel.Kind}", TextColor = Palette.Error, BackgroundColor = Palette.Column,
                 Margin = new Thickness(0, 20, 0, 0)
             };
             delete.Clicked += (_, _) => _result.TrySetResult(EditorResult.Delete);
@@ -220,7 +239,7 @@ public sealed class CardEditorPage : ContentPage
                 _result.TrySetResult(EditorResult.Saved);
                 break;
             case SaveResult.DeletedElsewhere:
-                await DisplayAlertAsync("Task Board", "This card was deleted on another device, so nothing was saved.", "OK");
+                await DisplayAlertAsync("Task Board", $"This {_viewModel.Kind} was deleted on another device, so nothing was saved.", "OK");
                 _result.TrySetResult(EditorResult.Cancelled);
                 break;
         }
@@ -233,7 +252,7 @@ public sealed class CardEditorPage : ContentPage
         try
         {
             if (!_viewModel.HasChanges
-                || await DisplayAlertAsync("Discard changes?", "Your changes to this card are not saved.", "Discard", "Keep editing"))
+                || await DisplayAlertAsync("Discard changes?", $"Your changes to this {_viewModel.Kind} are not saved.", "Discard", "Keep editing"))
                 _result.TrySetResult(EditorResult.Cancelled);
         }
         finally { _asking = false; }

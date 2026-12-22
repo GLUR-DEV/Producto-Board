@@ -46,10 +46,7 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
         _editing = true; // a double tap must not open two
         try
         {
-            var page = new CardEditorPage(editor);
-            await Navigation.PushModalAsync(page);
-            var result = await page.Result;
-            await Navigation.PopModalAsync();
+            var result = await CardEditorPage.ShowAsync(Navigation, editor);
             if (result == EditorResult.Delete && id is { } card) _viewModel.RequestDelete(card);
             if (result == EditorResult.Saved && id is null) CurrentPage = Children[0]; // new cards go to TODO
         }

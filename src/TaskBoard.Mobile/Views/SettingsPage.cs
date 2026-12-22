@@ -4,16 +4,18 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
 
-/// <summary>The Settings screen: pairing, categories and the Tailscale help. The daily schedule comes in a later slice.</summary>
+/// <summary>The Settings screen: pairing, the daily schedule, categories and the Tailscale help.</summary>
 public sealed class SettingsPage : ContentPage
 {
     private const string Help = HelpText.Tailscale;
 
     private readonly PairingViewModel _pairing;
+    private readonly DailyTasksPage _dailyTasks;
 
-    public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, CategoriesViewModel categories)
+    public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, ScheduleViewModel schedule,
+        CategoriesViewModel categories, DailyTasksPage dailyTasks)
     {
-        _pairing = pairing;
+        (_pairing, _dailyTasks) = (pairing, dailyTasks);
         Title = "Settings";
         BindingContext = viewModel;
         BackgroundColor = Palette.Window;
@@ -55,10 +57,66 @@ public sealed class SettingsPage : ContentPage
                         .Bind(Label.TextProperty, nameof(SettingsPageViewModel.Warning))
                         .Bind(IsVisibleProperty, nameof(SettingsPageViewModel.HasWarning)),
                     pairingBox,
+                    ScheduleBox(schedule),
                     CategoriesBox(categories),
                     new Label { Text = "Help with Tailscale", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
                     new Label { Text = Help, TextColor = Palette.TextMuted }
                 }
+            }
+        };
+    }
+
+    private View ScheduleBox(ScheduleViewModel schedule)
+    {
+        var days = new Grid { ColumnSpacing = 4 };
+        foreach (var day in schedule.Days)
+        {
+            days.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            days.Add(new Button
+                {
+                    Text = day.ShortName, FontSize = 12, Padding = 0, HeightRequest = 44, TextColor = Palette.Text,
+                    Command = schedule.ToggleDayCommand, CommandParameter = day, BindingContext = day
+                }
+                .Bind(BackgroundColorProperty, nameof(ScheduleDay.IsOn), convert: (bool on) => on ? Palette.Accent : Palette.Column)
+                .Bind(SemanticProperties.DescriptionProperty, nameof(ScheduleDay.AccessibleText)), days.ColumnDefinitions.Count - 1);
+        }
+
+        var change = new Button { Text = "Change daily tasks", BackgroundColor = Palette.Column, TextColor = Palette.Text };
+        change.Clicked += async (_, _) =>
+        {
+            if (!Navigation.NavigationStack.Contains(_dailyTasks)) await Navigation.PushAsync(_dailyTasks);
+        };
+
+        return new VerticalStackLayout
+        {
+            Spacing = 10,
+            BindingContext = schedule,
+            Children =
+            {
+                new Label { Text = "Daily tasks", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
+                new Label
+                {
+                    Text = "The PC adds the daily tasks to TODO on this schedule. Older copies are removed first.",
+                    TextColor = Palette.TextMuted
+                },
+                change,
+                new Label { Text = "Repeat", TextColor = Palette.TextMuted, FontSize = 13 },
+                new Picker
+                {
+                    ItemsSource = Enum.GetValues<DailyFrequency>().ToList(), TextColor = Palette.Text, BackgroundColor = Palette.Field
+                }.Bind(Picker.SelectedItemProperty, nameof(ScheduleViewModel.Frequency), BindingMode.TwoWay)
+                    .SemanticDescription("Repeat"),
+                days,
+                new Label { Text = "Add at", TextColor = Palette.TextMuted, FontSize = 13 },
+                new TimePicker { Format = "h:mm tt", TextColor = Palette.Text, BackgroundColor = Palette.Field }
+                    .Bind(TimePicker.TimeProperty, nameof(ScheduleViewModel.Time), BindingMode.TwoWay)
+                    .SemanticDescription("Add at"),
+                new Button { Text = "Save schedule", BackgroundColor = Palette.Accent, TextColor = Palette.Text }
+                    .Bind(Button.CommandProperty, nameof(ScheduleViewModel.SaveCommand)),
+                new Label { TextColor = Palette.Error }
+                    .Bind(Label.TextProperty, nameof(ScheduleViewModel.Error))
+                    .Bind(IsVisibleProperty, nameof(ScheduleViewModel.HasError)),
+                new Label { TextColor = Palette.TextMuted }.Bind(Label.TextProperty, nameof(ScheduleViewModel.Message))
             }
         };
     }

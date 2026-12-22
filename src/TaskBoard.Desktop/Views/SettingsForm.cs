@@ -1,4 +1,5 @@
-using TaskBoard.Models;
+using DailyFrequency = TaskBoard.Core.DailyFrequency;
+using DailySchedule = TaskBoard.Core.DailySchedule;
 using TaskBoard.Widgets;
 
 namespace TaskBoard.Views;
