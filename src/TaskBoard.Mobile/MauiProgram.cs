@@ -20,19 +20,29 @@ public static class MauiProgram
         builder.Services.AddSingleton(sp => PhoneSettings.Load(
             Path.Combine(sp.GetRequiredService<PhoneBoard>().Folder, "phone-settings.json")));
         // The timeout is infinite because the sync transport sets its own limits.
+        Func<string, ISyncTransport> transportFor = host => new HttpSyncTransport(new HttpClient
+            { BaseAddress = new Uri($"https://{host}"), Timeout = Timeout.InfiniteTimeSpan });
         builder.Services.AddSingleton(sp => new PairingService(
             sp.GetRequiredService<PhoneBoard>(), sp.GetRequiredService<ITokenStore>(), sp.GetRequiredService<PhoneSettings>(),
-            host => new HttpSyncTransport(new HttpClient
-                { BaseAddress = new Uri($"https://{host}"), Timeout = Timeout.InfiniteTimeSpan })));
-        builder.Services.AddSingleton(sp => new PairingViewModel(
-            sp.GetRequiredService<PairingService>(), Dialogs.AskReplaceAsync, DeviceInfo.Current.Name));
+            transportFor));
+        builder.Services.AddSingleton(sp => new SyncController(
+            sp.GetRequiredService<PhoneBoard>(), sp.GetRequiredService<ITokenStore>(), sp.GetRequiredService<PhoneSettings>(),
+            transportFor));
+        builder.Services.AddSingleton(sp =>
+        {
+            var sync = sp.GetRequiredService<SyncController>();
+            return new PairingViewModel(sp.GetRequiredService<PairingService>(), Dialogs.AskReplaceAsync,
+                DeviceInfo.Current.Name, sync.PauseAsync, sync.ReconnectAsync);
+        });
         builder.Services.AddSingleton(sp => new BoardPageViewModel(
-            sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
+            sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<SyncController>(),
+            action => MainThread.BeginInvokeOnMainThread(action)));
         builder.Services.AddSingleton(sp => new SettingsPageViewModel(
             AppInfo.Current.VersionString, sp.GetRequiredService<PhoneBoard>().Warning));
-        builder.Services.AddSingleton<BoardPage>();
         builder.Services.AddSingleton<SettingsPage>();
-        builder.Services.AddSingleton<AppTabs>();
+        builder.Services.AddSingleton<BoardTabs>();
+        builder.Services.AddSingleton(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())
+            { BarBackgroundColor = Palette.Chrome, BarTextColor = Palette.Text });
         return builder.Build();
     }
 }

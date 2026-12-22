@@ -10,11 +10,12 @@ A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 1
 - Dark theme with a custom title bar and dark scrollbars.
 - Click a card's GitHub link or resource links to open them (web links in the browser, files and folders with their default app; programs ask for confirmation first).
 - A card can be a "same day / daily" card: due the day it is created, shown as "Due today".
+- A TODO or DOING card whose due date is before today is shown as "Overdue" followed by the due date; daily templates and DONE cards never are.
 - A local sync server (`TaskBoard.Server`) serves pairing, sync, and events endpoints on localhost and the device's tailnet name, so paired devices can sync the board.
 - Pairing uses a one-time code shown as XXXXX-XXXXX, valid for 5 minutes, and issues a bearer token; attempts are rate-limited.
 - Overwritten values and rejected records are logged in `sync-log.json` and kept for 30 days.
 - A phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
-- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the number of cards on the board, and its Settings tab shows the app version, any start-up warning, and pairing controls (PC name, code, and phone name, Scan QR code, Pair, and Unpair, plus pairing status; unpairing keeps the board on the phone); tabs sit along the top and can be swiped between. A `taskboard://pair` link fills in the pairing fields and opens Settings.
+- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the three columns TODO, DOING, and DONE in the shared sort order, each with its count, plus a status chip and Sync now; its Settings tab shows the app version, any start-up warning, and pairing controls (PC name, code, and phone name, Scan QR code, Pair, and Unpair, plus pairing status; unpairing keeps the board on the phone). A `taskboard://pair` link fills in the pairing fields and opens Settings.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:

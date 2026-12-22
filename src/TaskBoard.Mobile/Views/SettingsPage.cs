@@ -1,4 +1,5 @@
 using CommunityToolkit.Maui.Markup;
+using TaskBoard.Core;
 using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
@@ -6,12 +7,7 @@ namespace TaskBoard.Mobile.Views;
 /// <summary>The Settings tab: pairing and the Tailscale help. Schedule and categories come in later slices.</summary>
 public sealed class SettingsPage : ContentPage
 {
-    private const string Help =
-        "Sync only works while:\n" +
-        "\u2022 This phone has Tailscale turned on, signed in to the same account as the PC.\n" +
-        "\u2022 Task Board is running on the PC, with Sync switched on in File > Sync.\n" +
-        "\u2022 The tailscale serve command shown in the PC's Sync window has been run.\n" +
-        "If the PC can't be reached, the app keeps your changes and syncs when it can.";
+    private const string Help = HelpText.Tailscale;
 
     private readonly PairingViewModel _pairing;
 

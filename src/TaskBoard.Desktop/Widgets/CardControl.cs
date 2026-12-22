@@ -213,9 +213,13 @@ internal sealed class CardControl : Control
             // A same day card is "Due today" on the day it was created and shows the normal date afterwards.
             if (Item.IsSameDay && Item.DueDate.Date == DateTime.Today)
                 return "Due today";
+            if (IsOverdue) return $"Overdue {Item.DueDate:dd MMM yyyy}";
             return $"Due {Item.DueDate:dd MMM yyyy}";
         }
     }
+
+    /// <summary>A TODO or DOING card whose due date is before today. Daily templates and DONE cards never are.</summary>
+    private bool IsOverdue => !DailyTemplate && Item.Status != CardStatus.Done && Item.DueDate.Date < DateTime.Today;
 
     private bool HasValidLink => GitHubRepo.IsValid(Item.GitHub.Trim());
 
@@ -318,7 +322,7 @@ internal sealed class CardControl : Control
             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-        TextRenderer.DrawText(g, DateText, Theme.Small, m.Date, Theme.TextDim,
+        TextRenderer.DrawText(g, DateText, Theme.Small, m.Date, IsOverdue ? Theme.Error : Theme.TextDim,
             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }

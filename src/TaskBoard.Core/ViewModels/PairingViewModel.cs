@@ -7,14 +7,18 @@ public sealed class PairingViewModel : ObservableObject
 {
     private readonly PairingService _service;
     private readonly Func<Task<ReplaceChoice>> _askReplace;
+    private readonly Func<Task>? _beforeChange, _afterChange;
     private string _host = "", _code = "", _deviceName = "", _status = "", _linkHost = "";
     private string? _linkServerId;
     private bool _busy, _paired;
 
     /// <param name="askReplace">Asked when the PC is not the one the phone was last paired with.</param>
-    public PairingViewModel(PairingService service, Func<Task<ReplaceChoice>> askReplace, string defaultDeviceName)
+    /// <param name="beforeChange">Awaited before the token or board changes (pairing or unpairing), so nothing syncs meanwhile.</param>
+    /// <param name="afterChange">Awaited once pairing or unpairing has finished, whatever the result.</param>
+    public PairingViewModel(PairingService service, Func<Task<ReplaceChoice>> askReplace, string defaultDeviceName,
+        Func<Task>? beforeChange = null, Func<Task>? afterChange = null)
     {
-        (_service, _askReplace) = (service, askReplace);
+        (_service, _askReplace, _beforeChange, _afterChange) = (service, askReplace, beforeChange, afterChange);
         _host = service.Settings.Host;
         _deviceName = service.Settings.DeviceName.Length > 0 ? service.Settings.DeviceName : defaultDeviceName;
     }
@@ -87,6 +91,7 @@ public sealed class PairingViewModel : ObservableObject
         if (name.Length > 40) name = name[..40];
 
         IsBusy = true;
+        bool paused = false;
         try
         {
             bool wipe = false;
@@ -96,6 +101,7 @@ public sealed class PairingViewModel : ObservableObject
                 if (choice == ReplaceChoice.Cancel) { Status = "Pairing cancelled."; return; }
                 wipe = choice == ReplaceChoice.Wipe;
             }
+            if (_beforeChange is not null) { await _beforeChange(); paused = true; }
             Status = "Pairing...";
             var result = await _service.PairAsync(host, code, name, _linkServerId, wipe);
             Status = result switch
@@ -113,12 +119,18 @@ public sealed class PairingViewModel : ObservableObject
                 DeviceName = name;
             }
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            if (paused && _afterChange is not null) await _afterChange();
+            IsBusy = false;
+        }
     }
 
     public async Task UnpairAsync()
     {
-        await _service.UnpairAsync();
+        if (_beforeChange is not null) await _beforeChange();
+        try { await _service.UnpairAsync(); }
+        finally { if (_afterChange is not null) await _afterChange(); }
         IsPaired = false;
         Status = "Unpaired. The board on this phone was kept.";
     }
