@@ -1,6 +1,8 @@
 using Microsoft.Maui.Controls.PlatformConfiguration;
 using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific;
 using TaskBoard.Core;
+using TaskBoard.Core.ViewModels;
+using TaskBoard.Mobile.Services;
 using TaskBoard.Mobile.Views;
 
 namespace TaskBoard.Mobile;
@@ -20,13 +22,19 @@ public sealed class AppTabs : Microsoft.Maui.Controls.TabbedPage
     }
 }
 
-public sealed class App(AppTabs tabs, PhoneBoard board) : Microsoft.Maui.Controls.Application
+public sealed class App(AppTabs tabs, PhoneBoard board, PairingViewModel pairing) : Microsoft.Maui.Controls.Application
 {
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var window = new Window(tabs);
         // Save at once when the app is hidden, so nothing waits for the 500 ms timer.
         window.Stopped += (_, _) => board.Flush();
+        _ = pairing.InitAsync();
+        // A taskboard:// link fills in the pairing fields and shows Settings.
+        PairLinkInbox.SetHandler(url => MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (pairing.ApplyLink(url)) tabs.CurrentPage = tabs.Children[1];
+        }));
         return window;
     }
 }

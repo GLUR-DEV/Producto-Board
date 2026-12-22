@@ -69,6 +69,9 @@ public sealed class BoardStore
     /// <summary>Phone only: take the PC's time, so a wrong phone clock does not decide conflicts.</summary>
     public void CorrectClock(DateTimeOffset serverUtc) => _clock.CorrectTo(serverUtc);
 
+    /// <summary>Phone only: empties the board but keeps this device's id, so the PC still knows the phone.</summary>
+    public void Clear() => Commit(() => { _doc = new BoardDocument { DeviceId = _doc.DeviceId }; return true; });
+
     public long Version { get { lock (_gate) return _version; } }
     public BoardDocument Snapshot() { lock (_gate) return Copy(_doc); }
     public string ToJson() { lock (_gate) return BoardSerializer.Serialize(_doc); }

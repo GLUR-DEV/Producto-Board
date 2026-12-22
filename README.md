@@ -14,7 +14,7 @@ A three-column task board (TODO, DOING, DONE) built with Windows Forms on .NET 1
 - Pairing uses a one-time code shown as XXXXX-XXXXX, valid for 5 minutes, and issues a bearer token; attempts are rate-limited.
 - Overwritten values and rejected records are logged in `sync-log.json` and kept for 30 days.
 - A phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
-- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the number of cards on the board, and its Settings tab shows the app version, the pairing state with a PC, and any start-up warning; tabs sit along the top and can be swiped between.
+- The phone app (TaskBoard.Mobile) runs on Android 10 (API 29) and newer, phones only, in portrait orientation. Its Board tab shows the number of cards on the board, and its Settings tab shows the app version, any start-up warning, and pairing controls (PC name, code, and phone name, Scan QR code, Pair, and Unpair, plus pairing status; unpairing keeps the board on the phone); tabs sit along the top and can be swiped between. A `taskboard://pair` link fills in the pairing fields and opens Settings.
 
 ## Installation
 The project targets .NET 10 on Windows. Build and run with the .NET SDK:
