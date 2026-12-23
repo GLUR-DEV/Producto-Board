@@ -11,7 +11,7 @@ internal sealed class ScriptedTransport : ISyncTransport
     public int SyncHttp = 200;
     public Exception? Throw;
     public int SyncCalls;
-    public int Protocol = 1;
+    public int Protocol = SyncClient.Protocol;
     /// <summary>When set, the events stream breaks with this exception.</summary>
     public TaskCompletionSource<Exception>? StreamDrop;
 

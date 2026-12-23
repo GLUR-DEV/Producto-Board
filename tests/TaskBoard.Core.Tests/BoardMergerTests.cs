@@ -19,6 +19,18 @@ public class BoardMergerTests
                 card.Priority = (Priority)r.Next(3);
                 card.Stamps["title"] = $"{r.Next(5)}";
                 card.Stamps["priority"] = $"{r.Next(5)}";
+                for (int s = 1; s <= 2; s++)
+                {
+                    if (r.Next(3) == 0) continue;
+                    var step = new StepRecord { Id = new Guid(s, 1, 0, new byte[8]) };
+                    if (r.Next(5) == 0) step.Deleted = $"{r.Next(5)}";
+                    else
+                    {
+                        (step.Text, step.Done, step.Order) = ($"s{r.Next(5)}", r.Next(2) == 0, r.Next(3));
+                        foreach (string group in StepRecord.Groups) step.Stamps[group] = $"{r.Next(5)}";
+                    }
+                    card.Steps.Add(step);
+                }
             }
             doc.Cards.Add(card);
         }
@@ -31,7 +43,8 @@ public class BoardMergerTests
 
     private static string Print(BoardDocument d) => string.Join(";",
         d.Cards.OrderBy(c => c.Id).Select(c => $"{c.Id} {c.Deleted} {c.Title} {c.Priority} " +
-            string.Join(",", c.Stamps.OrderBy(s => s.Key)))
+            string.Join(",", c.Stamps.OrderBy(s => s.Key)) + string.Join("|", c.Steps.OrderBy(s => s.Id).Select(s =>
+                $"{s.Id} {s.Deleted} {s.Text} {s.Done} {s.Order} {string.Join(",", s.Stamps.OrderBy(x => x.Key))}")))
         .Concat(d.Categories.Select(c => $"{c.Name} {c.Stamp} {c.Removed}"))
         .Append($"{d.DailyTime.Value} {d.DailyTime.Stamp}"));
 

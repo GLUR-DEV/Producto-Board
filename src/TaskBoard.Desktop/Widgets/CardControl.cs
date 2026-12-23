@@ -20,7 +20,7 @@ internal static class DragContext
 }
 
 /// <summary>
-/// A rounded card: grip, category, title, description, resource links, GitHub link, priority label and date.
+/// A rounded card: grip, category, title, description, resource links, GitHub link, steps done, priority label and date.
 /// Its height always follows from its width and its text.
 /// </summary>
 internal sealed class CardControl : Control
@@ -31,7 +31,7 @@ internal sealed class CardControl : Control
     private readonly record struct Metrics(
         Rectangle Category, Rectangle Title, Rectangle Description,
         Rectangle[] Links, Rectangle Toggle, Rectangle GitHub,
-        Rectangle Pill, Rectangle Date, int Height);
+        Rectangle Steps, Rectangle Pill, Rectangle Date, int Height);
 
     /// <summary>The clickable parts of a card: the GitHub link, a resource link (by index) or the +N toggle.</summary>
     private enum Part { None, GitHub, Resource, Toggle }
@@ -50,7 +50,9 @@ internal sealed class CardControl : Control
     private int _cacheWidth = -1;
 
     public event Action<TaskItem>? CardSelected;
-    public event Action<TaskItem>? EditRequested;
+
+    /// <summary>The card was clicked: not one of its links, and not the start of a drag.</summary>
+    public event Action<TaskItem>? ViewRequested;
 
     /// <summary>Raised after the card changed height by itself (the +N toggle), so its column can lay out again.</summary>
     public event Action? HeightChanged;
@@ -189,6 +191,14 @@ internal sealed class CardControl : Control
             y += height + Dp(4);
         }
 
+        var steps = Rectangle.Empty;
+        if (Item.StepsText.Length > 0)
+        {
+            int height = LineHeight(Theme.Small);
+            steps = new Rectangle(left, y, contentWidth, height);
+            y += height + Dp(4);
+        }
+
         y += Dp(2);
 
         int labelWidth = TextWidth(Item.Priority.ToString(), Theme.Small);
@@ -197,7 +207,7 @@ internal sealed class CardControl : Control
         int dateLeft = pill.Right + Dp(8);
         var date = new Rectangle(dateLeft, y, Math.Max(0, left + contentWidth - dateLeft), pillHeight);
 
-        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, pill, date,
+        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, steps, pill, date,
             y + pillHeight + padV);
     }
 
@@ -313,6 +323,9 @@ internal sealed class CardControl : Control
                 Flags | TextFormatFlags.EndEllipsis);
         }
 
+        if (!m.Steps.IsEmpty)
+            TextRenderer.DrawText(g, Item.StepsText, Theme.Small, m.Steps, Theme.TextDim, Flags);
+
         using (var pillPath = Gfx.RoundRect(m.Pill, m.Pill.Height / 2))
         using (var pillBrush = new SolidBrush(Theme.PriorityFill(Item.Priority)))
             g.FillPath(pillBrush, pillPath);
@@ -327,7 +340,7 @@ internal sealed class CardControl : Control
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
-    // ---- Mouse: select, open link, edit and drag ----------------------------
+    // ---- Mouse: select, open link, view and drag ----------------------------
 
     protected override void OnMouseEnter(EventArgs e)
     {
@@ -364,6 +377,7 @@ internal sealed class CardControl : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        bool clicked = _mouseDown && e.Button == MouseButtons.Left && ClientRectangle.Contains(e.Location);
         _mouseDown = false;
         if (_pressed.Part != Part.None)
         {
@@ -372,6 +386,7 @@ internal sealed class CardControl : Control
             if (e.Button == MouseButtons.Left && HitTest(e.Location) == pressed)
                 Activate(pressed);
         }
+        else if (clicked) ViewRequested?.Invoke(Item);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -396,13 +411,6 @@ internal sealed class CardControl : Control
         BeginDrag();
     }
 
-    protected override void OnDoubleClick(EventArgs e)
-    {
-        base.OnDoubleClick(e);
-        if (HitTest(PointToClient(Cursor.Position)).Part != Part.None) return;   // a double-click on a link isn't an edit
-        EditRequested?.Invoke(Item);
-    }
-
     private void Activate(Target target)
     {
         switch (target.Part)
@@ -411,43 +419,13 @@ internal sealed class CardControl : Control
                 ToggleLinks();
                 break;
             case Part.Resource:
-                OpenResource(Item.Resources[target.Index].Url);
+                LinkActions.OpenResource(FindForm(), Item.Resources[target.Index].Url);
                 break;
             case Part.GitHub:
-                if (!ResourceOpener.TryOpenRepo(Item.GitHub.Trim()))
-                    ShowOpenFailed();
+                LinkActions.OpenRepo(FindForm(), Item.GitHub.Trim());
                 break;
         }
     }
-
-    private void ShowOpenFailed(string message = "Could not open the link in your browser.") =>
-        MessageBox.Show(FindForm(), message, "Task Board", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-
-    /// <summary>
-    /// Opens a resource. A file or folder that no longer exists is only reported here, when it is clicked,
-    /// and a program or script is run only after the person confirms.
-    /// </summary>
-    private void OpenResource(string value)
-    {
-        switch (ResourceOpener.TryOpen(value, ConfirmProgram))
-        {
-            case OpenResult.NotFound:
-                ShowOpenFailed("This file or folder could not be found:\n\n" + ResourceOpener.Clean(value) +
-                               "\n\nIt may have been moved, renamed or deleted, or its drive may not be connected.");
-                break;
-            case OpenResult.Failed:
-                ShowOpenFailed(ResourceOpener.IsPath(value)
-                    ? "Windows could not open this file or folder:\n\n" + ResourceOpener.Clean(value)
-                    : "Could not open the link in your browser.");
-                break;
-        }
-    }
-
-    private bool ConfirmProgram(string path) =>
-        MessageBox.Show(FindForm(),
-            "This will run a program or script:\n\n" + path + "\n\nOnly continue if you trust it. Run it?",
-            "Task Board", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
-        == DialogResult.Yes;
 
     /// <summary>The +N button: show every resource link, or go back to just the first.</summary>
     private void ToggleLinks()

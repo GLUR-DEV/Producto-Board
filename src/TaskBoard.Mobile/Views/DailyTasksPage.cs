@@ -7,7 +7,7 @@ namespace TaskBoard.Mobile.Views;
 public sealed class DailyTasksPage : ContentPage
 {
     private readonly DailyTasksViewModel _viewModel;
-    private bool _editing;
+    private bool _opening;
 
     public DailyTasksPage(DailyTasksViewModel viewModel)
     {
@@ -33,7 +33,7 @@ public sealed class DailyTasksPage : ContentPage
             VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 40), InputTransparent = true
         }.Bind(IsVisibleProperty, $"{nameof(DailyTasksViewModel.Tasks)}.Count", converter: new CountIsZeroConverter());
         var add = ColumnPage.AddButton("Add a daily task");
-        add.Clicked += async (_, _) => await EditAsync(null);
+        add.Clicked += async (_, _) => await OpenAsync(null);
         var body = new Grid { Children = { list, empty, add } };
 
         var page = new Grid
@@ -52,21 +52,21 @@ public sealed class DailyTasksPage : ContentPage
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {
-            if (face.BindingContext is CardDisplay shown) await EditAsync(shown.Id);
+            if (face.BindingContext is CardDisplay shown) await OpenAsync(shown.Id);
         };
         face.GestureRecognizers.Add(tap);
         return face;
     }
 
-    private async Task EditAsync(Guid? id)
+    private async Task OpenAsync(Guid? id)
     {
-        if (_editing || _viewModel.CreateEditor(id) is not { } editor) return;
-        _editing = true; // a double tap must not open two
+        if (_opening) return;
+        _opening = true; // a double tap must not open two
         try
         {
-            var result = await CardEditorPage.ShowAsync(Navigation, editor);
-            if (result == EditorResult.Delete && id is { } task) _viewModel.RequestDelete(task);
+            if (id is { } task) await CardViewPage.ShowAsync(Navigation, _viewModel, task);
+            else await CardEditorPage.ShowAsync(Navigation, _viewModel.CreateEditor()!);
         }
-        finally { _editing = false; }
+        finally { _opening = false; }
     }
 }

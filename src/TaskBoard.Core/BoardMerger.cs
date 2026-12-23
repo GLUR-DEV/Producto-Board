@@ -23,6 +23,14 @@ public static class BoardMerger
             (to, from) => (to.Status, to.CompletedDate) = (from.Status, from.CompletedDate)),
     };
 
+    private static readonly (string Name, Func<StepRecord, string> Show, Action<StepRecord, StepRecord> Copy)[] StepGroups =
+    {
+        ("text", s => s.Text, (to, from) => to.Text = from.Text),
+        ("done", s => s.Done ? "1" : "0", (to, from) => to.Done = from.Done),
+        ("prompt", s => s.Prompt, (to, from) => to.Prompt = from.Prompt),
+        ("order", s => Steps.OrderText(s.Order), (to, from) => to.Order = from.Order),
+    };
+
     public static MergeResult Merge(BoardDocument local, BoardDocument incoming)
     {
         var changed = new HashSet<object>();
@@ -52,7 +60,7 @@ public static class BoardMerger
         var copy = new CardRecord
         {
             Id = c.Id, DailySourceId = c.DailySourceId, Deleted = c.Deleted, Seq = c.Seq,
-            Stamps = new(c.Stamps)
+            Stamps = new(c.Stamps), Steps = c.Steps.Select(s => s.Clone()).ToList()
         };
         foreach (var group in Groups) group.Copy(copy, c);
         return copy;
@@ -100,8 +108,48 @@ public static class BoardMerger
                 if (b.Length > 0) mine.Stamps[name] = b;
                 changed.Add(mine);
             }
+            if (MergeSteps(mine, next, title, log)) changed.Add(mine);
         }
         return all.Values.ToList();
+    }
+
+    /// <summary>Same rules as for cards, step by step. Only replaced words are logged, not ticks and moves.</summary>
+    private static bool MergeSteps(CardRecord mine, CardRecord theirs, string title, List<Overwrite> log)
+    {
+        bool changed = false;
+        foreach (var next in theirs.Steps)
+        {
+            int at = mine.Steps.FindIndex(s => s.Id == next.Id);
+            if (at < 0)
+            {
+                mine.Steps.Add(next);
+                changed = true;
+                continue;
+            }
+
+            var step = mine.Steps[at];
+            if (step.Deleted is not null || next.Deleted is not null)
+            {
+                if (string.CompareOrdinal(step.Deleted, next.Deleted) >= 0) continue;
+                if (step.Deleted is null)
+                    log.Add(new(mine.Id, title, "step", step.Prompt.Length > 0 ? $"{step.Text}\n{step.Prompt}" : step.Text));
+                mine.Steps[at] = new() { Id = step.Id, Deleted = next.Deleted };
+                changed = true;
+                continue;
+            }
+
+            foreach (var (name, show, copy) in StepGroups)
+            {
+                string a = step.Stamps.GetValueOrDefault(name, ""), b = next.Stamps.GetValueOrDefault(name, "");
+                string before = show(step), after = show(next);
+                if (!Wins(b, after, a, before)) continue;
+                if (before != after && name is ("text" or "prompt")) log.Add(new(mine.Id, title, $"step {name}", before));
+                copy(step, next);
+                if (b.Length > 0) step.Stamps[name] = b;
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     private static List<CategoryRecord> Categories(List<CategoryRecord> local, List<CategoryRecord> incoming,

@@ -216,7 +216,7 @@ public sealed class CardEditorPage : ContentPage
         return view;
     }
 
-    private static Label Caption(string text) =>
+    internal static Label Caption(string text) =>
         new() { Text = text, TextColor = Palette.TextMuted, FontSize = 13, Margin = new Thickness(0, 6, 0, 0) };
 
     private static Entry Field(string path, string placeholder, int maxLength, Keyboard? keyboard = null) =>
@@ -226,7 +226,7 @@ public sealed class CardEditorPage : ContentPage
             TextColor = Palette.Text, PlaceholderColor = Palette.TextMuted, BackgroundColor = Palette.Field
         }.Bind(Entry.TextProperty, path, BindingMode.TwoWay);
 
-    private static Button SmallButton(string text, Color fill) =>
+    internal static Button SmallButton(string text, Color fill) =>
         new() { Text = text, BackgroundColor = fill, TextColor = Palette.Text, Padding = new Thickness(14, 6) };
 
     // ---- Closing ------------------------------------------------------------

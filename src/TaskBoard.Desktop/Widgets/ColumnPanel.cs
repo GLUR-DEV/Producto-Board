@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using TaskBoard.Models;
 
 namespace TaskBoard.Widgets;
@@ -9,14 +8,14 @@ namespace TaskBoard.Widgets;
 internal sealed class ColumnPanel : Control
 {
     private readonly HeaderBar _header;
-    private readonly CardHost _host;
+    private readonly VerticalScrollPanel _host;
     private readonly List<CardControl> _cards = new();
     private ContextMenuStrip? _cardMenu;
     private bool _highlight;
     private bool _laying;
 
     public event Action<TaskItem>? CardSelected;
-    public event Action<TaskItem>? CardEditRequested;
+    public event Action<TaskItem>? CardViewRequested;
     public event Action? AddRequested;
     public event Action? EmptyAreaClicked;
 
@@ -32,7 +31,7 @@ internal sealed class ColumnPanel : Control
 
         _header = new HeaderBar(title) { Dock = DockStyle.Top, Height = Dp(34) };
 
-        _host = new CardHost { Dock = DockStyle.Fill, BackColor = Theme.Column };
+        _host = new VerticalScrollPanel { Dock = DockStyle.Fill, BackColor = Theme.Column };
         _host.HandleCreated += (_, _) => Theme.ApplyControlTheme(_host, "DarkMode_Explorer");
         _host.ClientSizeChanged += (_, _) => LayoutItems();
         _host.MouseDown += (_, _) => EmptyAreaClicked?.Invoke();
@@ -105,7 +104,7 @@ internal sealed class ColumnPanel : Control
             };
             card.HeightChanged += () => LayoutItems();
             card.CardSelected += t => CardSelected?.Invoke(t);
-            card.EditRequested += t => CardEditRequested?.Invoke(t);
+            card.ViewRequested += t => CardViewRequested?.Invoke(t);
             _cards.Add(card);
             _host.Controls.Add(card);
         }
@@ -230,37 +229,6 @@ internal sealed class ColumnPanel : Control
     {
         base.OnMouseDown(e);
         EmptyAreaClicked?.Invoke();
-    }
-
-    // ---- Scrolling host -----------------------------------------------------
-
-    /// <summary>Scrolls vertically only: it never shows a horizontal scrollbar.</summary>
-    private sealed class CardHost : Panel
-    {
-        private const int WM_NCCALCSIZE = 0x0083;
-        private const int SB_HORZ = 0;
-
-        [DllImport("user32.dll")]
-        private static extern bool ShowScrollBar(IntPtr hWnd, int bar, bool show);
-
-        public CardHost()
-        {
-            DoubleBuffered = true;
-            ResizeRedraw = true;
-            AutoScroll = false;
-            HorizontalScroll.Enabled = false;
-            HorizontalScroll.Visible = false;
-            HorizontalScroll.Maximum = 0;
-            AutoScroll = true;
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            // Windows recalculates the scrollbars on this message; keep the horizontal one hidden.
-            if (m.Msg == WM_NCCALCSIZE && IsHandleCreated)
-                ShowScrollBar(Handle, SB_HORZ, false);
-            base.WndProc(ref m);
-        }
     }
 
     // ---- Header -------------------------------------------------------------

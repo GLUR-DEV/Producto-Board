@@ -198,7 +198,8 @@ internal sealed partial class MainForm : Form
     private void WireColumn(ColumnPanel column)
     {
         column.CardSelected += SelectCard;
-        column.CardEditRequested += item => { SelectCard(item); EditSelected(); };
+        // After the click has finished, because the board can be rebuilt while the view is open
+        column.CardViewRequested += item => BeginInvoke(() => ViewCard(item.Id));
         column.EmptyAreaClicked += () => SelectCard(null);
         // Wait until the drag has finished.
         column.CardDropped += (item, status) => BeginInvoke(() =>

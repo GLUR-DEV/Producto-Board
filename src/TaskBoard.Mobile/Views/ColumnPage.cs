@@ -13,12 +13,12 @@ public sealed class ColumnPage : ContentPage
     private readonly BoardPageViewModel _viewModel;
     private readonly CardStatus _status;
     private readonly List<CardView> _cards = [];
-    private readonly Func<Guid?, Task> _edit;
+    private readonly Func<Guid?, Task> _open;
 
-    /// <param name="edit">Opens the editor for a card, or for a new one when given null.</param>
-    public ColumnPage(BoardPageViewModel viewModel, CardStatus status, Func<Task> chipTapped, Func<Guid?, Task> edit)
+    /// <param name="open">Opens the view of a card, or the editor for a new one when given null.</param>
+    public ColumnPage(BoardPageViewModel viewModel, CardStatus status, Func<Task> chipTapped, Func<Guid?, Task> open)
     {
-        (_viewModel, _status, _edit) = (viewModel, status, edit);
+        (_viewModel, _status, _open) = (viewModel, status, open);
         var (itemsPath, titlePath) = status switch
         {
             CardStatus.Todo => (nameof(BoardPageViewModel.Todo), nameof(BoardPageViewModel.TodoTitle)),
@@ -66,7 +66,7 @@ public sealed class ColumnPage : ContentPage
         body.Add(refresh);
         body.Add(empty);
         var add = AddButton("Add a card");
-        add.Clicked += async (_, _) => await _edit(null);
+        add.Clicked += async (_, _) => await _open(null);
         body.Add(add);
 
         var grid = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) } };
@@ -141,7 +141,7 @@ public sealed class ColumnPage : ContentPage
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {
-            if (card.BindingContext is CardDisplay shown) await _edit(shown.Id);
+            if (card.BindingContext is CardDisplay shown) await _open(shown.Id);
         };
         face.GestureRecognizers.Add(tap);
         _cards.Add(card);
@@ -162,6 +162,10 @@ public sealed class ColumnPage : ContentPage
             .Bind(Label.TextProperty, nameof(CardDisplay.Description))
             .Bind(IsVisibleProperty, nameof(CardDisplay.HasDescription));
 
+        var steps = new Label { FontSize = 12, TextColor = Palette.TextMuted }
+            .Bind(Label.TextProperty, nameof(CardDisplay.StepsText))
+            .Bind(IsVisibleProperty, nameof(CardDisplay.HasSteps));
+
         var pillLabel = new Label { FontSize = 11 }
             .Bind(Label.TextProperty, nameof(CardDisplay.PriorityText))
             .Bind(Label.TextColorProperty, nameof(CardDisplay.Priority), converter: new PriorityColorConverter(text: true));
@@ -180,7 +184,7 @@ public sealed class ColumnPage : ContentPage
             BackgroundColor = Palette.Card, Stroke = Palette.CardBorder, StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
             Padding = 12,
-            Content = new VerticalStackLayout { Spacing = 4, Children = { category, title, description, footer } }
+            Content = new VerticalStackLayout { Spacing = 4, Children = { category, title, description, steps, footer } }
         }.Bind(SemanticProperties.DescriptionProperty, nameof(CardDisplay.AccessibleText));
     }
 }

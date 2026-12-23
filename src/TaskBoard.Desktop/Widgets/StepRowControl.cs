@@ -1,0 +1,116 @@
+using TaskBoard.Core.ViewModels;
+
+namespace TaskBoard.Widgets;
+
+/// <summary>One step in the card view: tick box, text, a Prompt button when it has one, and a menu. The prompt opens below.</summary>
+internal sealed class StepRowControl : Control
+{
+    private readonly WrapText _text;
+    private readonly DarkCheckBox? _tick;
+    private readonly RoundedButton? _promptButton;
+    private readonly RoundedButton _more;
+    private readonly TextBox? _prompt;
+    private readonly RoundedButton? _copy;
+    private readonly RoundedButton? _edit;
+
+    public event Action<bool>? Ticked;
+    public event Action? PromptToggled;
+    public event Action? EditRequested;
+
+    /// <summary>The menu button was used; the argument is the control to show the menu under.</summary>
+    public event Action<Control>? MenuRequested;
+
+    public StepRowControl(StepRow step)
+    {
+        Step = step;
+        SetStyle(Gfx.PaintStyles, true);
+        BackColor = Theme.Window;
+
+        if (step.CanTick)
+        {
+            _tick = new DarkCheckBox
+            {
+                Checked = step.Done, AccessibleName = step.Text, AccessibleRole = AccessibleRole.CheckButton,
+                BackColor = Theme.Window
+            };
+            _tick.CheckedChanged += (_, _) => Ticked?.Invoke(_tick.Checked);
+            Controls.Add(_tick);
+        }
+        _text = new WrapText(step.Text, Theme.Body, step.Done ? Theme.TextDisabled : Theme.Text) { Strikeout = step.Done };
+        Controls.Add(_text);
+
+        if (step.HasPrompt)
+        {
+            _promptButton = Button("Prompt", $"Prompt for {step.Text}", () => PromptToggled?.Invoke());
+            _promptButton.Primary = step.IsExpanded;
+        }
+        _more = Button("...", $"Actions for {step.Text}", () => { });
+        _more.Click += (_, _) => MenuRequested?.Invoke(_more);
+
+        if (!step.ShowPrompt) return;
+        _prompt = new TextBox
+        {
+            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle,
+            BackColor = Theme.Field, ForeColor = Theme.TextSoft, Text = step.Prompt.ReplaceLineEndings("\r\n"),
+            AccessibleName = "Prompt"
+        };
+        _prompt.HandleCreated += (_, _) => Theme.ApplyControlTheme(_prompt, "DarkMode_Explorer");
+        Controls.Add(_prompt);
+        _copy = Button("Copy", "Copy prompt", Copy);
+        _edit = Button("Edit", "Edit prompt", () => EditRequested?.Invoke());
+    }
+
+    public StepRow Step { get; }
+
+    public void FocusTick() => (_tick as Control ?? _more).Focus();
+
+    private int Dp(int value) => LogicalToDeviceUnits(value);
+
+    private RoundedButton Button(string text, string name, Action click)
+    {
+        var button = new RoundedButton
+        {
+            Text = text, AccessibleName = name, AccessibleRole = AccessibleRole.PushButton, BackColor = Theme.Window
+        };
+        button.Click += (_, _) => click();
+        Controls.Add(button);
+        return button;
+    }
+
+    private void Copy()
+    {
+        try
+        {
+            Clipboard.SetText(Step.Prompt.ReplaceLineEndings("\r\n"));
+            _copy!.Text = "Copied";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            _copy!.Text = "Try again"; // another program holds the clipboard
+        }
+        _copy.Invalidate();
+    }
+
+    /// <summary>Places everything for this width and sets the height to fit.</summary>
+    public void Arrange(int width)
+    {
+        int line = Dp(24), gap = Dp(6), left = _tick is null ? 0 : Dp(26), right = width;
+        _more.SetBounds(right -= Dp(30), 0, Dp(30), line);
+        if (_promptButton is not null) _promptButton.SetBounds(right -= Dp(60) + gap, 0, Dp(60), line);
+        _tick?.SetBounds(0, 0, Dp(20), line);
+
+        int textWidth = right - gap - left, textHeight = _text.HeightFor(textWidth), top = Dp(4);
+        _text.SetBounds(left, top, textWidth, textHeight);
+        int y = Math.Max(line, top + textHeight + Dp(2));
+        if (_prompt is not null)
+        {
+            y += gap;
+            _prompt.SetBounds(left, y, width - left, Dp(130));
+            y += _prompt.Height + gap;
+            _edit!.SetBounds(width - Dp(60), y, Dp(60), line);
+            _copy!.SetBounds(width - Dp(60) - gap - Dp(76), y, Dp(76), line);
+            y += line;
+        }
+        Size = new Size(width, y);
+    }
+}

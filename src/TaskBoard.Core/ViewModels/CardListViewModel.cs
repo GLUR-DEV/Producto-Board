@@ -78,6 +78,10 @@ public abstract partial class CardListViewModel : ObservableObject, IDisposable
         return Find(existing) is { } card ? new CardEditorViewModel(Store, card, Today(), _daily) : null;
     }
 
+    /// <summary>The view of a card. Null when that card has gone. Dispose it when the view closes.</summary>
+    public CardPageViewModel? OpenCard(Guid id) =>
+        Find(id) is { } card ? new CardPageViewModel(Store, card, _daily, OnUi, Today) : null;
+
     protected CardRecord? Find(Guid id) => Records(Store.Snapshot()).Find(c => c.Id == id && c.Deleted is null);
 
     // ---- Delete with undo ---------------------------------------------------

@@ -31,7 +31,10 @@ public static class BoardSerializer
                     foreach (string key in card.Select(p => p.Key).ToList())
                         if (key is not ("id" or "deleted" or "seq")) card.Remove(key);
                 }
-                if (forExport) card.Remove("seq");
+                if (!forExport) continue;
+                card.Remove("seq");
+                if (card["steps"] is JsonArray steps)
+                    foreach (var step in steps.Where(s => s!["deleted"] is not null).ToList()) steps.Remove(step);
             }
         }
         if (forExport)
@@ -43,7 +46,7 @@ public static class BoardSerializer
         return root.ToJsonString(Options);
     }
 
-    /// <summary>Reads version 3 or 4. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
+    /// <summary>Reads versions 3 to 5. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
     /// <param name="classify">Version 3 resources have no kind, so the desktop supplies it.</param>
     public static BoardDocument Deserialize(string json, HybridClock clock,
         Func<string, ResourceKind> classify, List<string> rejected)
@@ -51,7 +54,7 @@ public static class BoardSerializer
         var root = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true }) as JsonObject
                    ?? throw new InvalidDataException("This is not a board file.");
         int version = root["version"]?.GetValue<int>() ?? 0;
-        if (version > 4) throw new InvalidDataException("This file was made by a newer version of the app.");
+        if (version > BoardDocument.CurrentVersion) throw new InvalidDataException("This file was made by a newer version of the app.");
         if (version < 3) throw new InvalidDataException("This board file version is not supported.");
 
         List<CardRecord> Read(string name)
@@ -72,8 +75,7 @@ public static class BoardSerializer
                     Limits.Apply(card);
                     if (version == 3)
                         foreach (string group in CardRecord.Groups) card.Stamps[group] = clock.Next();
-                    foreach (string stamp in card.Stamps.Values) clock.Observe(stamp);
-                    clock.Observe(card.Deleted);
+                    foreach (string? stamp in card.AllStamps()) clock.Observe(stamp);
                     result.Add(card);
                 }
                 catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
@@ -89,7 +91,7 @@ public static class BoardSerializer
         root.Remove("cards");
         root.Remove("dailyTasks");
         var document = root.Deserialize<BoardDocument>(Options)!;
-        document.Version = 4;
+        document.Version = BoardDocument.CurrentVersion;
         document.Cards = cards;
         document.DailyTasks = daily;
         foreach (var c in document.Categories)

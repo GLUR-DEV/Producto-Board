@@ -4,6 +4,9 @@ public static class Limits
 {
     public const int Title = 80, Category = 30, GitHub = 140, Label = 24, Address = 300, Resources = 5;
 
+    /// <summary>Steps is checked when one is added. A merge may go over it, so that no device loses a step.</summary>
+    public const int Steps = 50, StepText = 200, Prompt = 10_000;
+
     public static string Cut(string? text, int max)
     {
         text ??= "";
@@ -28,5 +31,15 @@ public static class Limits
             .Take(Resources)
             .Select(r => r with { Label = Cut(r.Label, Label), Url = Cut(r.Url, Address) })
             .ToList();
+        card.Steps = gone ? new() : (card.Steps ?? new()).Where(s => s is not null).DistinctBy(s => s.Id).ToList();
+        foreach (var step in card.Steps)
+        {
+            bool removed = step.Deleted is not null;
+            step.Text = removed ? "" : Cut(step.Text, StepText);
+            step.Prompt = removed ? "" : Cut(step.Prompt, Prompt);
+            step.Stamps ??= new();
+            foreach (var key in step.Stamps.Where(s => s.Value is null).Select(s => s.Key).ToList())
+                step.Stamps.Remove(key);
+        }
     }
 }

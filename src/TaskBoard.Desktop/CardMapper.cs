@@ -8,13 +8,13 @@ internal static class CardMapper
     /// <summary>A column's cards, already in the shared sort order.</summary>
     public static List<TaskItem> Column(Core.BoardDocument board, CardStatus status) =>
         Core.SortRules.Column(board.Cards, Enum.Parse<Core.CardStatus>(status.ToString()))
-            .Select(ToItem).ToList();
+            .Select(c => ToItem(c)).ToList();
 
     public static List<TaskItem> Daily(Core.BoardDocument board) =>
-        Core.SortRules.Daily(board.DailyTasks).Select(ToItem).ToList();
+        Core.SortRules.Daily(board.DailyTasks).Select(t => ToItem(t, daily: true)).ToList();
 
     /// <summary>Always a new object, so editing it never changes the board.</summary>
-    public static TaskItem ToItem(Core.CardRecord c) => new()
+    public static TaskItem ToItem(Core.CardRecord c, bool daily = false) => new()
     {
         Id = c.Id,
         Title = c.Title,
@@ -22,6 +22,7 @@ internal static class CardMapper
         Category = c.Category,
         Resources = c.Resources.Select(r => new ResourceLink { Label = r.Label, Url = r.Url }).ToList(),
         GitHub = c.GitHub,
+        StepsText = Core.Steps.Progress(c, daily),
         DueDate = c.DueDate.ToDateTime(TimeOnly.MinValue),
         IsSameDay = c.IsSameDay,
         Priority = Enum.Parse<Priority>(c.Priority.ToString()),

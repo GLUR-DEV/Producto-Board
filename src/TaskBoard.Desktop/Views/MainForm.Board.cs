@@ -19,6 +19,7 @@ internal sealed partial class MainForm
     private bool _dailyPending;
     private bool _refreshPending;     // another device changed the board while a dialog or drag was open
     private int _modalDepth;
+    private bool _viewing;            // the card view does not hold up the board, so it is not in _modalDepth
 
     private bool IsBusy => _modalDepth > 0 || DragContext.Item is not null;
 
@@ -139,6 +140,32 @@ internal sealed partial class MainForm
         RefreshCurrent();
         Reveal(item.Id);
         _message.Text = $"Added \"{item.Title}\" to {(_dailyMode ? "the daily tasks" : "TODO")}";
+    }
+
+    private void ViewCard(Guid id)
+    {
+        if (_viewing || _modalDepth > 0) return;    // the second click of a double click
+        var board = Store.Snapshot();
+        var card = (_dailyMode ? board.DailyTasks : board.Cards).Find(c => c.Id == id && c.Deleted is null);
+        if (card is null) return;
+
+        _viewing = true;
+        try
+        {
+            using var view = new Core.ViewModels.CardPageViewModel(Store, card, _dailyMode, OnUi,
+                () => DateOnly.FromDateTime(DateTime.Today));
+            using var dialog = new CardViewForm(view, Guarded);
+            dialog.ShowDialog(this);
+            if (view.IsGone) _message.Text = $"\"{view.Card.Title}\" was removed, so its view was closed";
+        }
+        finally { _viewing = false; }
+        if (_refreshPending) RefreshCurrent();
+    }
+
+    private void OnUi(Action action)
+    {
+        if (InvokeRequired) BeginInvoke(action);
+        else action();
     }
 
     private void EditSelected()

@@ -8,6 +8,8 @@ Current version: 1.2.0
 
 ### Both apps
 - Create, edit, and delete cards with a title, category, description, priority, due date, up to 5 resource links, and a GitHub repository (`owner/repo`).
+- Break a card or daily task into up to 50 steps, each with an optional prompt to copy into another tool. Cards show their progress, such as "2/5 steps".
+- Open a card to view it and work on its steps: add, edit, reorder, and delete them, and tick them off. Step changes are saved at once. Ticking the last open step of a card that is not in DONE offers to move it there.
 - Cards sort themselves: TODO and DOING by priority, then due date, then title; DONE by most recently completed. The order is the same on the PC and the phone.
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - A "same day / daily" card is due the day it is created and shows "Due today". A TODO or DOING card past its due date shows "Overdue" and the date.
@@ -41,19 +43,22 @@ Current version: 1.2.0
 
 ### Cards
 - **New card:** File > New card, Ctrl+N, or the add button in TODO. New cards go to TODO.
-- **Edit:** double-click a card, select it and press F2, or right-click it and choose Edit card.
+- **View:** click a card to see its details and steps. The card's own fields are read-only there.
+- **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy and Edit buttons.
+- **Edit:** select a card and press F2, or right-click it and choose Edit card.
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
 - **Move:** drag a card to another column. Its place in the column is automatic.
-- **Open links:** click a resource link or the GitHub link on a card. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
+- **Open links:** click a resource link or the GitHub link on a card or in its view. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
 
 ### Daily tasks
 Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.
 
-At the set time the PC removes the older copies and adds new ones to TODO, due that day. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
+At the set time the PC removes the older copies and adds new ones to TODO, due that day. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked on the copies, not on the daily task itself. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
 
 ### Import and export
 - **File > Import...** adds cards and daily tasks as copies, and can replace the daily schedule. You choose which parts to import.
 - **File > Export...** saves the board to a JSON file.
+- An older version of the app refuses to import a board file made with steps support.
 
 ### Settings, tray, and closing
 - File > Settings also has "Run on startup" and "Minimize to tray when closed".
@@ -66,9 +71,10 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 ### Board
 - TODO, DOING, and DONE are tabs, each with its card count. Swipe from the tab bar or a screen edge, or tap a tab, to change column.
 - Swipe a card right to move it forward and left to move it back.
-- Tap a card to edit it, or tap + to add one.
+- Tap a card to view it and its steps, or tap + to add one. Tap Edit in the view to change the card.
+- In the card view, type a step and tap Add. Tap a step to tick it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy and Edit buttons.
 - Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
-- Web and GitHub links have an Open button in the editor, which asks whether to use the browser or stay in the app. File and folder paths can be edited but not opened.
+- Tap a web or GitHub link in the card view, or use its Open button in the editor; you are asked whether to use the browser or stay in the app. File and folder paths can be seen and edited but not opened.
 - The status chip shows the sync state. Tap it for help or details when something is wrong. Pull down or tap Sync now to sync at once.
 
 ### Settings
@@ -104,7 +110,8 @@ The Sync window also lists paired phones, which you can revoke, and the last 50 
 
 **Good to know**
 - A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe them first. Unpairing keeps the board on the phone.
-- Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins.
+- The PC and the phone must use the same sync protocol. A version with steps does not sync with one without them, so update both.
+- Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins. Steps are merged one by one in the same way, so steps added or ticked on either side are kept.
 - The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
 - Replaced values and rejected records are logged on the PC in `sync-log.json` for 30 days.
 
@@ -165,13 +172,13 @@ The version for all projects is in `Directory.Build.props`. For each phone relea
 | Folder | Contents |
 |---|---|
 | `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, and the sync client |
-| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic, kept here so it can be tested without a phone |
+| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's logic for both apps, kept here so it can be tested without a phone |
 | `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
 | `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, notifications, link opening, and token storage |
 | `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |
 | `tests/TaskBoard.Core.Tests` | Tests for board data, merging, and the schedule |
 | `tests/TaskBoard.Server.Tests` | Tests for pairing, the server, and the sync client |
-| `tests/TaskBoard.ViewModels.Tests` | Tests for the phone's screen logic, pairing, and sync control |
+| `tests/TaskBoard.ViewModels.Tests` | Tests for the screen logic, pairing, and sync control |
 
 Good places to start:
 - `BoardStore.cs` (Core): the one owner of the board; every change goes through it.

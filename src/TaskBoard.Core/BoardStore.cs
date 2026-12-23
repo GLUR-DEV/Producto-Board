@@ -6,7 +6,7 @@ namespace TaskBoard.Core;
 public enum StoreRole { Hub, Client }
 
 /// <summary>The one owner of the board. Thread safe; Changed is raised outside the lock.</summary>
-public sealed class BoardStore
+public sealed partial class BoardStore
 {
     private static readonly Dictionary<string, string[]> Fields = new()
     {
@@ -32,8 +32,7 @@ public sealed class BoardStore
         _clock = new HybridClock(_doc.DeviceId, time);
         foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
         {
-            foreach (string s in c.Stamps.Values) _clock.Observe(s);
-            _clock.Observe(c.Deleted);
+            foreach (string? s in c.AllStamps()) _clock.Observe(s);
             _seq = Math.Max(_seq, c.Seq ?? 0);
         }
         foreach (var c in _doc.Categories) { _clock.Observe(c.Stamp); _seq = Math.Max(_seq, c.Seq ?? 0); }
@@ -137,6 +136,7 @@ public sealed class BoardStore
             card.Id = Guid.NewGuid();
             (card.DueDate, card.IsSameDay, card.Status, card.CompletedDate, card.DailySourceId) =
                 (today, true, CardStatus.Todo, null, task.Id);
+            foreach (var step in card.Steps) step.Done = false;
             Insert(_doc.Cards, card);
         }
         return tasks.Count > 0;
@@ -205,7 +205,7 @@ public sealed class BoardStore
             log = result.Log;
             foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
             {
-                foreach (string s in c.Stamps.Values) _clock.Observe(s);
+                foreach (string? s in c.AllStamps()) _clock.Observe(s);
                 if (_role == StoreRole.Hub && result.Changed.Contains(c)) c.Seq = ++_seq;
             }
             foreach (var c in _doc.Categories)
@@ -260,6 +260,7 @@ public sealed class BoardStore
         card.Deleted = null;
         Limits.Apply(card);
         card.Stamps = CardRecord.Groups.ToDictionary(g => g, _ => _clock.Next());
+        RestampSteps(card);
         card.Seq = ++_seq;
         list.Add(card);
     }

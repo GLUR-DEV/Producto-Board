@@ -29,7 +29,8 @@ public sealed class SyncState
 
 public sealed class SyncClient
 {
-    private const int Protocol = 1;
+    /// <summary>2 added steps. A phone and PC that differ do not sync, because the older one would drop them.</summary>
+    public const int Protocol = 2;
     private readonly BoardStore _store;
     private readonly ISyncTransport _transport;
     private readonly ITokenStore _tokens;
@@ -105,7 +106,7 @@ public sealed class SyncClient
                 var reply = JsonNode.Parse(body)!.AsObject();
                 long cursor = (long)reply["cursor"]!;
                 var serverTime = reply["serverTime"]!.Deserialize<DateTimeOffset>();
-                reply["version"] = 4;
+                reply["version"] = BoardDocument.CurrentVersion;
                 var rejected = new List<string>();
                 var incoming = BoardSerializer.Deserialize(reply.ToJsonString(),
                     new HybridClock("00000000"), _ => ResourceKind.Path, rejected);

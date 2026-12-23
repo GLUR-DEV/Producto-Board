@@ -102,6 +102,30 @@ public class SyncClientTests
     }
 
     [Fact]
+    public async Task StepsChangedOnBothSidesAreAllKept()
+    {
+        await using var r = await Shared();
+        var card = First(r.Pc).Id;
+        var a = r.Pc.AddStep(card, "a", "prompt")!.Value;
+        var b = r.Pc.AddStep(card, "b")!.Value;
+        await r.Sync();
+        r.Pc.SetStepDone(card, a, true);
+        r.Phone.SetStepDone(card, b, true);
+        r.Pc.AddStep(card, "pc");
+        r.Phone.AddStep(card, "phone");
+        await r.Sync();
+        foreach (var s in new[] { r.Pc, r.Phone })
+        {
+            Assert.Equal("2/4 steps", Steps.Progress(First(s)));
+            Assert.Equal("prompt", Steps.Live(First(s))[0].Prompt);
+        }
+        Assert.Equal(Steps.Live(First(r.Pc)).Select(s => s.Text), Steps.Live(First(r.Phone)).Select(s => s.Text));
+        r.Phone.DeleteStep(card, a);
+        await r.Sync();
+        Assert.Equal("1/3 steps", Steps.Progress(First(r.Pc)));
+    }
+
+    [Fact]
     public async Task LaterDescriptionWinsAndTheOtherIsLogged()
     {
         await using var r = await Shared();

@@ -27,5 +27,5 @@ public class BoardSerializerTests
 
     [Fact]
     public void RefusesNewerFiles() =>
-        Assert.Throws<InvalidDataException>(() => Load("{\"version\":5}", new()));
+        Assert.Throws<InvalidDataException>(() => Load("{\"version\":6}", new()));
 }

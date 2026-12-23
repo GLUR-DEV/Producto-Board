@@ -15,6 +15,7 @@ public sealed class CardRecord
     public string Category { get; set; } = "";
     public List<Resource> Resources { get; set; } = new();
     public string GitHub { get; set; } = "";
+    public List<StepRecord> Steps { get; set; } = new();
     public DateOnly DueDate { get; set; }
     public bool IsSameDay { get; set; }
     public Priority Priority { get; set; } = Priority.Medium;
@@ -27,6 +28,10 @@ public sealed class CardRecord
 
     public static readonly string[] Groups =
         { "title", "description", "category", "resources", "gitHub", "due", "priority", "status" };
+
+    /// <summary>Every stamp the card holds, for keeping the clock ahead of them.</summary>
+    internal IEnumerable<string?> AllStamps() =>
+        Stamps.Values.Append(Deleted).Concat(Steps.SelectMany(s => s.Stamps.Values.Append(s.Deleted)));
 }
 
 /// <summary>The newest stamp wins, so a removed category can be added again.</summary>
@@ -47,7 +52,10 @@ public sealed class Stamped<T>
 
 public sealed class BoardDocument
 {
-    public int Version { get; set; } = 4;
+    /// <summary>5 added steps. An older app refuses the file, because it would drop them.</summary>
+    public const int CurrentVersion = 5;
+
+    public int Version { get; set; } = CurrentVersion;
     public string DeviceId { get; set; } = "";
     public List<CardRecord> Cards { get; set; } = new();
     public List<CardRecord> DailyTasks { get; set; } = new();

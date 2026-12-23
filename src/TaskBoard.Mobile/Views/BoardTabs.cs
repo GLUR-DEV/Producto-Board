@@ -8,7 +8,7 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
 {
     private readonly BoardPageViewModel _viewModel;
     private readonly SettingsPage _settings;
-    private bool _editing;
+    private bool _opening;
 
     public BoardTabs(BoardPageViewModel viewModel, SettingsPage settings)
     {
@@ -16,7 +16,7 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
         Title = "Task Board";
         BindingContext = viewModel;
         foreach (var status in Enum.GetValues<CardStatus>())
-            Children.Add(new ColumnPage(viewModel, status, ChipTappedAsync, EditAsync));
+            Children.Add(new ColumnPage(viewModel, status, ChipTappedAsync, OpenAsync));
 
         BarBackgroundColor = Palette.Chrome;
         BarTextColor = Palette.Text;
@@ -39,18 +39,18 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
         if (index >= 0 && index < Children.Count) CurrentPage = Children[index];
     }
 
-    /// <summary>Opens the editor for a card, or for a new one when there is no id.</summary>
-    private async Task EditAsync(Guid? id)
+    /// <summary>Opens the view of a card, or the editor for a new one when there is no id.</summary>
+    private async Task OpenAsync(Guid? id)
     {
-        if (_editing || _viewModel.CreateEditor(id) is not { } editor) return;
-        _editing = true; // a double tap must not open two
+        if (_opening) return;
+        _opening = true; // a double tap must not open two
         try
         {
-            var result = await CardEditorPage.ShowAsync(Navigation, editor);
-            if (result == EditorResult.Delete && id is { } card) _viewModel.RequestDelete(card);
-            if (result == EditorResult.Saved && id is null) CurrentPage = Children[0]; // new cards go to TODO
+            if (id is { } card) await CardViewPage.ShowAsync(Navigation, _viewModel, card);
+            else if (await CardEditorPage.ShowAsync(Navigation, _viewModel.CreateEditor()!) == EditorResult.Saved)
+                CurrentPage = Children[0]; // new cards go to TODO
         }
-        finally { _editing = false; }
+        finally { _opening = false; }
     }
 
     private async Task OpenSettingsAsync()

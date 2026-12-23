@@ -34,6 +34,9 @@ public sealed class TaskItem
 
     /// <summary>Optional repository in the form owner/repo. Empty when not set.</summary>
     public string GitHub { get; set; } = "";
+
+    /// <summary>For display only, such as "2/5 steps". The steps themselves stay in the store.</summary>
+    public string StepsText { get; init; } = "";
     public DateTime DueDate { get; set; } = DateTime.Today;
 
     /// <summary>

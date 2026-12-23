@@ -36,7 +36,7 @@ public class SyncServerTests
         client.DefaultRequestHeaders.Authorization = new("Bearer", body!["token"]);
     }
 
-    private static Task<HttpResponseMessage> Sync(HttpClient client, string changes = "{}", int protocol = 1) =>
+    private static Task<HttpResponseMessage> Sync(HttpClient client, string changes = "{}", int protocol = SyncClient.Protocol) =>
         client.PostAsync("/api/v1/sync", new StringContent(
             $"{{\"protocol\":{protocol},\"sinceCursor\":0,\"changes\":{changes}}}", Encoding.UTF8, "application/json"));
 
@@ -55,7 +55,7 @@ public class SyncServerTests
     public Task RefusesBadRequests() => Run(async (client, store, pairing, log) =>
     {
         await SignIn(client, pairing);
-        Assert.Equal(HttpStatusCode.UpgradeRequired, (await Sync(client, protocol: 2)).StatusCode);
+        Assert.Equal(HttpStatusCode.UpgradeRequired, (await Sync(client, protocol: 1)).StatusCode);
         var huge = await Sync(client, "{\"x\":\"" + new string('a', 6 << 20) + "\"}");
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
 

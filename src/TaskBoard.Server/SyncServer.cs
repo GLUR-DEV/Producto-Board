@@ -15,7 +15,7 @@ public sealed record PairRequest(string? Code, string? DeviceName, string? Devic
 
 public static class SyncServer
 {
-    private const int Protocol = 1, MaxBody = 5 * 1024 * 1024;
+    private const int Protocol = SyncClient.Protocol, MaxBody = 5 * 1024 * 1024;
 
     /// <param name="tailnetName">Read on each request, so a changed name applies at once.</param>
     /// <param name="activity">Records overwritten values and rejected records.</param>
@@ -69,7 +69,7 @@ public static class SyncServer
                 if (request["protocol"]?.GetValue<int>() != Protocol) return Results.StatusCode(426);
                 since = request["sinceCursor"]?.GetValue<long>() ?? 0;
                 var changes = request["changes"]!.DeepClone().AsObject();
-                changes["version"] = 4;
+                changes["version"] = BoardDocument.CurrentVersion;
                 incoming = BoardSerializer.Deserialize(changes.ToJsonString(),
                     new HybridClock("00000000"), _ => ResourceKind.Path, rejected);
                 if (incoming.Categories is null || incoming.DailyDays is null || incoming.DailyTime is null)
