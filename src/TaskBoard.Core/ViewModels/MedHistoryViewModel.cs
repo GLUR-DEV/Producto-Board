@@ -19,6 +19,7 @@ public sealed partial class MedHistoryViewModel : ObservableObject, IDisposable
     private readonly BoardStore _store;
     private readonly Action<Action> _onUi;
     private readonly TimeProvider _time;
+    private readonly Func<PhoneNews>? _phone;
     private List<Guid?> _ids = [null];
     private bool _loading;
 
@@ -27,9 +28,10 @@ public sealed partial class MedHistoryViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _filterIndex;
     [ObservableProperty] private string _summary = "";
 
-    public MedHistoryViewModel(BoardStore store, Action<Action> onUi, TimeProvider? time = null)
+    /// <param name="phone">Only on the PC, where answers from the phone can still be on their way.</param>
+    public MedHistoryViewModel(BoardStore store, Action<Action> onUi, TimeProvider? time = null, Func<PhoneNews>? phone = null)
     {
-        (_store, _onUi, _time) = (store, onUi, time ?? TimeProvider.System);
+        (_store, _onUi, _time, _phone) = (store, onUi, time ?? TimeProvider.System, phone);
         store.Changed += OnStoreChanged;
         Refresh();
     }
@@ -47,13 +49,16 @@ public sealed partial class MedHistoryViewModel : ObservableObject, IDisposable
         var (now, zone) = (_time.GetLocalNow(), _time.LocalTimeZone);
         var today = DateOnly.FromDateTime(now.DateTime);
         var byId = meds.ToDictionary(m => m.Id);
-        var entries = history.Where(d => d is { Removed: false, State: not DoseState.Undone }).Select(d => (Entry: d, Stored: true))
+        var knownUntil = _phone?.Invoke().KnownUntil ?? DateTimeOffset.MaxValue;
+        var oldest = today.AddDays(-MedSchedule.KeepDays); // the PC can hold older ones, for the stock
+        var entries = history.Where(d => d is { Removed: false, State: not DoseState.Undone } && d.Day >= oldest)
+            .Select(d => (Entry: d, Stored: true, Unsure: MedSchedule.IsUnsure(d, byId.GetValueOrDefault(d.MedId), knownUntil, zone)))
             // A phone that does not remind does not write these down
             .Concat(MedSchedule.Missing(meds, history, now, zone).Select(d => (Entry: new DoseRecord
             {
                 Id = d.Key.RecordId, MedId = d.Med.Id, Day = d.Day, Due = d.Time.At, Name = d.Med.Name, Amount = d.Time.Amount,
                 Unit = d.Med.Unit, Strength = d.Med.Strength, State = DoseState.Missed
-            }, Stored: false))).ToList();
+            }, Stored: false, Unsure: d.Closes > knownUntil))).ToList();
 
         // Also medication that was removed but left its history. Its newest name counts.
         var names = entries.GroupBy(e => e.Entry.MedId)
@@ -76,18 +81,18 @@ public sealed partial class MedHistoryViewModel : ObservableObject, IDisposable
         foreach (var day in shown.GroupBy(e => e.Entry.Day).OrderByDescending(g => g.Key))
         {
             string heading = MedText.Day(day.Key, today);
-            foreach (var (entry, stored) in day.OrderByDescending(e => e.Entry.Due ?? TimeOnly.FromDateTime((e.Entry.At ?? now).DateTime)))
+            foreach (var (entry, stored, unsure) in day.OrderByDescending(e => e.Entry.Due ?? TimeOnly.FromDateTime((e.Entry.At ?? now).DateTime)))
             {
                 var med = byId.GetValueOrDefault(entry.MedId);
                 rows.Add(new(heading, stored ? entry.Id : null, entry.Due is { } due ? new(entry.MedId, entry.Day, due) : null,
                     entry.Due is { } at ? MedText.Time(at) : "As needed", entry.Name, MedText.Dose(entry.Amount, entry.Unit, entry.Strength),
-                    MedText.State(entry), entry.State == DoseState.Missed, med?.Color ?? 0, med?.Shape ?? MedShape.Other));
+                    unsure ? PhoneNews.NoAnswer : MedText.State(entry), entry.State == DoseState.Missed && !unsure, med?.Color ?? 0, med?.Shape ?? MedShape.Other));
                 heading = "";
             }
         }
         if (!rows.SequenceEqual(Rows)) Rows = rows;
 
-        var recent = shown.Select(e => e.Entry).Where(d => d.Day > today.AddDays(-30)).ToList();
+        var recent = shown.Where(e => !e.Unsure).Select(e => e.Entry).Where(d => d.Day > today.AddDays(-30)).ToList();
         int planned = recent.Count(d => d.Due is not null), taken = recent.Count(d => d.Due is not null && d.State == DoseState.Taken);
         int needed = recent.Count(d => d.Due is null && d.State == DoseState.Taken);
         var parts = new List<string>();

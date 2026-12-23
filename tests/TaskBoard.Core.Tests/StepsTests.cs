@@ -55,6 +55,41 @@ public class StepsTests
     }
 
     [Fact]
+    public void ADraggedStepLandsBeforeAnotherOrAtTheEnd()
+    {
+        Guid a = Add("a"), b = Add("b"), c = Add("c"), d = Add("d");
+        _store.PlaceStep(_card, d, a);
+        Assert.Equal("dabc", Order);
+        _store.PlaceStep(_card, d, c);
+        Assert.Equal("abdc", Order);
+        _store.PlaceStep(_card, a, null);
+        Assert.Equal("bdca", Order);
+
+        // Dropped where it was, or before one that has gone: nothing changes and nothing is sent
+        long version = _store.Version;
+        _store.PlaceStep(_card, d, c);
+        _store.PlaceStep(_card, d, d);
+        _store.PlaceStep(_card, a, null);
+        _store.PlaceStep(_card, a, Guid.NewGuid());
+        Assert.Equal(("bdca", version), (Order, _store.Version));
+        for (int i = 0; i < 200; i++) _store.PlaceStep(_card, Steps.Live(Card)[2].Id, Steps.Live(Card)[1].Id);
+        Assert.Equal("bdca", Order);
+        _store.DeleteStep(_card, b);
+        Assert.False(_store.PlaceStep(_card, b, null));
+    }
+
+    [Fact]
+    public void ADragOnlyRestampsTheStepThatMoved()
+    {
+        Guid a = Add("a"), b = Add("b"), c = Add("c");
+        string Stamp(Guid id) => Card.Steps.Single(s => s.Id == id).Stamps["order"];
+        var (first, second, third) = (Stamp(a), Stamp(b), Stamp(c));
+        _store.PlaceStep(_card, c, b);
+        Assert.Equal((first, second), (Stamp(a), Stamp(b)));
+        Assert.NotEqual(third, Stamp(c));
+    }
+
+    [Fact]
     public void EditingTheCardKeepsItsSteps()
     {
         Add("a");

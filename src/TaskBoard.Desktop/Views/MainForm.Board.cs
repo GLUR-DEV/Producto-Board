@@ -22,6 +22,7 @@ internal sealed partial class MainForm
     private readonly PromptRunner _runner;
     private readonly Core.PromptQueue _queue = new();
     private PromptQueueForm? _queueForm;
+    private MedicationForm? _medication;
     private bool _viewing;            // the card view does not hold up the board, so it is not in _modalDepth
 
     private bool IsBusy => _modalDepth > 0 || DragContext.Item is not null;
@@ -325,6 +326,26 @@ internal sealed partial class MainForm
         _message.Text = _settings.TrySave() ? "Settings saved" : "Could not save the settings file";
 
         if (dialog.OpenDailyTasks) EnterDailyMode();
+    }
+
+    /// <summary>Opens the medication window next to the board, or brings the open one to the front.</summary>
+    private void ShowMedication()
+    {
+        if (_medication is null)
+        {
+            _medication = new MedicationForm(Store, PhoneNews, _settings, Guarded, OnUi) { Icon = Icon };
+            _medication.FormClosed += (_, _) => _medication = null;
+            _medication.Place(this);
+            _medication.Show(); // without an owner, so it does not stay on top of the board
+        }
+        if (_medication.WindowState == FormWindowState.Minimized) _medication.WindowState = FormWindowState.Normal;
+        _medication.Activate();
+    }
+
+    private Core.ViewModels.PhoneNews PhoneNews()
+    {
+        var phones = _server.Pairing.Devices;
+        return new(phones.Count > 0, phones.Max(p => p.LastSync));
     }
 
     /// <summary>True when the person confirmed and everything was deleted.</summary>

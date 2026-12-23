@@ -19,6 +19,9 @@ internal sealed class DesktopSettings
     /// <summary>Typed by hand, used only if Tailscale detection fails.</summary>
     public string TailnetName { get; set; } = "";
 
+    /// <summary>Where the medication window was last. Null until it has been closed once.</summary>
+    public WindowPlace? MedicationWindow { get; set; }
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaskBoard", "settings.json");
 
@@ -50,6 +53,9 @@ internal sealed class DesktopSettings
         }
     }
 }
+
+/// <summary>A window's place and size on the screen, in pixels.</summary>
+internal sealed record WindowPlace(int X, int Y, int Width, int Height);
 
 /// <summary>"Run on startup" is a value under the current user's Run registry key.</summary>
 internal static class StartupRegistration

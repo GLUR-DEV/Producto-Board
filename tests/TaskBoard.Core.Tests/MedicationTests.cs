@@ -37,6 +37,62 @@ public class MedicationTests
     private List<Dose> Open() => MedSchedule.Open(_store.Medication().Meds, History, _clock.GetLocalNow(), _clock.Zone);
     private DoseRecord Entry(Guid med, int day, int hour) => History.Single(d => d.Id == new DoseKey(med, D(day), T(hour)).RecordId);
 
+    [Theory]
+    [InlineData("8 am", 8, 0)]
+    [InlineData("8:30pm", 20, 30)]
+    [InlineData(" 8.30 PM ", 20, 30)]
+    [InlineData("8p", 20, 0)]
+    [InlineData("8 a.m.", 8, 0)]
+    [InlineData("12 am", 0, 0)]
+    [InlineData("12:15 pm", 12, 15)]
+    [InlineData("20:30", 20, 30)]
+    [InlineData("0:30", 0, 30)]
+    [InlineData("00:00", 0, 0)]
+    [InlineData("8:00 AM", 8, 0)]
+    public void ReadsATypedTime(string text, int hour, int minute)
+    {
+        Assert.True(MedText.TryTime(text, out var time));
+        Assert.Equal(T(hour, minute), time);
+        Assert.True(MedText.TryTime(MedText.Time(time), out var again)); // what is shown can be read back
+        Assert.Equal(time, again);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    [InlineData("8")]
+    [InlineData("20")]
+    [InlineData("8:30")]
+    [InlineData("08:30")]
+    [InlineData("12:30")]
+    [InlineData("24:00")]
+    [InlineData("13 pm")]
+    [InlineData("0 am")]
+    [InlineData("8:60 am")]
+    [InlineData("8:3 am")]
+    [InlineData("830pm")]
+    [InlineData("noon")]
+    public void RefusesATimeThatIsUnclear(string? text) => Assert.False(MedText.TryTime(text, out _));
+
+    [Fact]
+    public void ThePCKeepsOldDosesThatTheStockStillNeeds()
+    {
+        BoardStore Store(StoreRole role) => new(BoardStore.CreateEmpty(), role, _clock);
+        var pc = Store(StoreRole.Hub);
+        var med = new MedRecord { Name = "C", AsNeeded = true, StockBase = 10 };
+        var other = new MedRecord { Name = "D", AsNeeded = true };
+        pc.SaveMedication(med, true, 10);
+        pc.SaveMedication(other, true);
+        _clock.Now = _clock.Now.AddHours(1);
+        pc.RecordAsNeeded(med.Id, _clock.Now);
+        pc.RecordAsNeeded(other.Id, _clock.Now);
+        _clock.Now = _clock.Now.AddDays(400);
+        pc.MergeFrom(BoardStore.CreateEmpty());
+        var (meds, history) = pc.Medication();
+        Assert.Equal(med.Id, Assert.Single(history).MedId);
+        Assert.Equal(9m, MedSchedule.Stock(meds.Single(m => m.Id == med.Id), history));
+    }
+
     [Fact]
     public void ADoseIsOpenUntilItsWindowClosesAndThenMissed()
     {

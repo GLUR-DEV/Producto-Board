@@ -112,6 +112,9 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
     public void MoveToDone() => _store.SetStatus(Id, CardStatus.Done, _today());
     public void MoveStep(Guid stepId, bool up) => _store.MoveStep(Id, stepId, up, IsDaily);
 
+    /// <summary>Drops a dragged step just before another one, or at the end (null).</summary>
+    public void PlaceStep(Guid stepId, Guid? before) => _store.PlaceStep(Id, stepId, before, IsDaily);
+
     /// <summary>Asks the PC to run the prompt, or takes that back.</summary>
     public void SetQueued(Guid stepId, bool queued)
     {

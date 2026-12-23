@@ -6,8 +6,8 @@ namespace TaskBoard.Views;
 
 /// <summary>
 /// File > Settings: Run on startup, Minimize to tray when closed, and when the daily tasks are added
-/// to TODO (frequency, ticked weekdays and time of day), plus the "Change daily tasks" button. When a phone has medication,
-/// it also says that a copy is kept here, without showing any of it.
+/// to TODO (frequency, ticked weekdays and time of day), plus the "Change daily tasks" button. When there is medication,
+/// it also says how many, without showing any of it.
 /// </summary>
 internal sealed class SettingsForm : Form
 {
@@ -165,7 +165,7 @@ internal sealed class SettingsForm : Form
         };
         var medicationHint = new Label
         {
-            Text = $"Medication from your phone is backed up here ({medications}). It is managed on the phone.",
+            Text = $"Medication kept on this PC and synced with your phone: {medications}. See and change it under View > Medication.",
             AutoSize = true, MaximumSize = new Size(Dp(420), 0), ForeColor = Theme.TextMuted, Margin = new Padding(0, 0, 0, Dp(6)),
             Visible = medications > 0
         };

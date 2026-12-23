@@ -165,7 +165,12 @@ internal sealed partial class MainForm : Form
         var statusBarItem = new ToolStripMenuItem("&Status bar") { Checked = true, CheckOnClick = true };
         statusBarItem.CheckedChanged += (_, _) => _status.Visible = statusBarItem.Checked;
         var view = new ToolStripMenuItem("&View");
-        view.DropDownItems.Add(statusBarItem);
+        view.DropDownItems.AddRange(new ToolStripItem[]
+        {
+            MakeItem("&Medication...", Keys.Control | Keys.M, (_, _) => ShowMedication()),
+            new ToolStripSeparator(),
+            statusBarItem
+        });
 
         var help = new ToolStripMenuItem("&Help");
         help.DropDownItems.Add(MakeItem("&About", Keys.None, (_, _) => MessageBox.Show(this,
@@ -256,6 +261,7 @@ internal sealed partial class MainForm : Form
         {
             e.Cancel = true;
             if (_trayIcon is not null) _trayIcon.Visible = true;
+            _medication?.Hide();
             Hide();
         }
         else if (!e.Cancel && !_session.Flush() && e.CloseReason != CloseReason.WindowsShutDown)
@@ -270,6 +276,7 @@ internal sealed partial class MainForm : Form
     {
         _showSignal?.Dispose();
         _queueForm?.Close();
+        _medication?.Close();
         _server.Changed -= OnServerChanged;
         _server.Stop();
         _session.Flush(); // a phone may have synced while closing
@@ -300,6 +307,7 @@ internal sealed partial class MainForm : Form
         if (InvokeRequired) { BeginInvoke(OnServerChanged); return; }
         _sync.Text = !_server.Running ? (_settings.ServerEnabled ? _server.Status : "Sync off")
             : _server.LastSync is { } at ? $"Phone synced {at:HH:mm}" : "Listening";
+        _medication?.RefreshNow();
     }
 
     private void ExitApp()
@@ -337,6 +345,7 @@ internal sealed partial class MainForm : Form
 
     private void RestoreFromTray()
     {
+        _medication?.Show(); // it was hidden together with the board
         Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();

@@ -9,16 +9,21 @@ public sealed class MedEditorPage : ContentPage
 {
     private readonly MedEditorViewModel _med;
     private readonly TaskCompletionSource<bool> _closed = new();
+    private MedEditorViewModel? _newer; // the person chose to go on with what another device saved
     private bool _asking;
 
     /// <summary>True when it was saved.</summary>
     public static async Task<bool> ShowAsync(INavigation navigation, MedEditorViewModel med)
     {
-        var page = new MedEditorPage(med);
-        await navigation.PushModalAsync(page);
-        bool saved = await page._closed.Task;
-        await navigation.PopModalAsync();
-        return saved;
+        while (true)
+        {
+            var page = new MedEditorPage(med);
+            await navigation.PushModalAsync(page);
+            bool saved = await page._closed.Task;
+            await navigation.PopModalAsync();
+            if (page._newer is not { } newer) return saved;
+            med = newer;
+        }
     }
 
     private MedEditorPage(MedEditorViewModel med)
@@ -322,7 +327,24 @@ public sealed class MedEditorPage : ContentPage
 
     private async Task SaveAsync()
     {
+        if (_asking) return;
         var result = _med.Save();
+        if (result == SaveResult.ChangedElsewhere)
+        {
+            const string load = "Load the newer version", replace = "Save mine anyway";
+            _asking = true;
+            string? choice;
+            try { choice = await DisplayActionSheetAsync("This medication was changed on another device while you were editing it.", "Keep editing", null, load, replace); }
+            finally { _asking = false; }
+            if (choice == load)
+            {
+                _newer = _med.Newer();
+                if (_newer is null) result = SaveResult.DeletedElsewhere;
+                else { _closed.TrySetResult(false); return; }
+            }
+            else if (choice == replace) result = _med.Save(replace: true);
+            else return;
+        }
         if (result == SaveResult.Invalid) return;
         if (result == SaveResult.DeletedElsewhere)
             await DisplayAlertAsync("Task Board", "This medication was deleted on another device, so nothing was saved.", "OK");

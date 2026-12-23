@@ -55,6 +55,29 @@ public static partial class MedText
     [GeneratedRegex(@"^(\d{1,5}(\.\d{1,2})?|0?\.\d{1,3})$")]
     private static partial Regex Digits();
 
+    /// <summary>
+    /// Reads a typed time: "8 am", "8:30pm" or "20:30". One that could be morning or evening, such as "8" or "8:30", is refused
+    /// instead of guessed.
+    /// </summary>
+    public static bool TryTime(string? text, out TimeOnly time)
+    {
+        time = default;
+        if (TypedTime().Match((text ?? "").Trim()) is not { Success: true } match) return false;
+        int hour = int.Parse(match.Groups["h"].Value, Plain), minute = match.Groups["m"].Success ? int.Parse(match.Groups["m"].Value, Plain) : 0;
+        if (minute > 59) return false;
+        if (match.Groups["half"].Success)
+        {
+            if (hour is < 1 or > 12) return false;
+            hour = hour % 12 + (char.ToLowerInvariant(match.Groups["half"].Value[0]) == 'p' ? 12 : 0);
+        }
+        else if (!match.Groups["m"].Success || hour is (> 0 and < 13) or > 23) return false;
+        time = new(hour, minute);
+        return true;
+    }
+
+    [GeneratedRegex(@"^(?<h>\d{1,2})([:.](?<m>\d{2}))?\s*((?<half>[ap])\.?(m\.?)?)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TypedTime();
+
     /// <summary>For example "8:00 AM and 8:00 PM, every weekday".</summary>
     public static string Schedule(MedRecord med)
     {

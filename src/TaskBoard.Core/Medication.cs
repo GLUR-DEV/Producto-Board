@@ -191,6 +191,18 @@ public static class MedSchedule
         return missing.OrderBy(d => d.Due).ToList();
     }
 
+    /// <summary>
+    /// For the PC: a missed dose that was only written down because its time passed, while the phone may know an answer that has not
+    /// been synced yet. One that a person marked as missed has a stamp and is certain.
+    /// </summary>
+    public static bool IsUnsure(DoseRecord dose, MedRecord? med, DateTimeOffset knownUntil, TimeZoneInfo zone)
+    {
+        if (dose is not { State: DoseState.Missed, Stamp: "", Due: { } due }) return false;
+        var at = Instant(dose.Day, due, zone);
+        var closes = med?.Times.FirstOrDefault(t => t.At == due) is { } time ? Closes(med, time, dose.Day, at, zone) : at + DefaultWindow;
+        return closes > knownUntil;
+    }
+
     /// <summary>A medication that needs no more reminders: ended by hand, or its last day has passed.</summary>
     public static bool IsPast(MedRecord med, DateOnly today) => med.State == MedState.Ended || med.End < today;
 

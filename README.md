@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.3.0
+Current version: 1.3.1
 
 ## Features
 
@@ -16,13 +16,14 @@ Current version: 1.3.0
 - A "same day / daily" card is due the day it is created and shows "Due today". A TODO or DOING card past its due date shows "Overdue" and the date.
 - Daily tasks: a list of tasks that the PC copies to TODO on a schedule you choose.
 - Categories you use are remembered and offered in the card editor.
+- Medication: today's doses, all medication, and a year of history, synced between the PC and the phone. Only the phone reminds you.
 - Changes are saved automatically.
 
 ### Desktop only
 - Import and export boards as JSON files.
 - Run on startup, and minimize to the system tray.
 - A built-in sync server that phones pair with.
-- Keeps a backup of the phone's medication, which you can delete everywhere.
+- Delete all medication everywhere from Settings.
 - Run a step's prompt in Claude Code, including prompts queued from the phone.
 
 ### Phone only
@@ -31,7 +32,7 @@ Current version: 1.3.0
 - Pair by QR code, link, or typed code.
 - Works offline: changes are kept and synced when the PC can be reached.
 - Optional background sync, with notifications for new cards and sync problems.
-- Medication tracking, with reminders and a warning when a medication runs low.
+- Medication reminders, and a warning when a medication runs low.
 
 ## Requirements
 - **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
@@ -49,7 +50,7 @@ Current version: 1.3.0
 ### Cards
 - **New card:** File > New card, Ctrl+N, or the add button in TODO. New cards go to TODO.
 - **View:** click a card to see its details and steps. The card's own fields are read-only there.
-- **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and Run buttons.
+- **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Drag the dots before a step to move it (Esc cancels), or press Alt+Up or Alt+Down. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and Run buttons.
 - **Prompts:** Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
 - **Run a prompt:** if the card's project is already open in Visual Studio Code, Run puts the prompt into the Claude Code chat that is open there. Otherwise it opens the project folder with the prompt in a new chat. A folder chosen when running is saved on the card, and the step shows when its prompt was last run.
 - **New chat:** right-click a Run button and choose "Run in a new Claude tab" to start a new chat instead. Without DevAssist in an open window, the prompt also opens in a new tab, and a message explains this once until Task Board restarts.
@@ -65,6 +66,16 @@ Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, 
 
 At the set time the PC removes the older copies and adds new ones to TODO, due that day. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked and their prompts run on the copies, not on the daily task itself. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
 
+### Medication
+Choose View > Medication, or press Ctrl+M. The window stays open next to the board. Names and doses are only shown there, never on the board or in the tray.
+- **Today:** open doses have Taken and Skip buttons, and medication taken as needed has Take. Click a dose to correct it, or to answer one that is not due yet.
+- **All medication:** click one to edit it. Its "..." menu, also on right-click, has Refilled, Pause, Stop taking it, and Delete. What is left turns red when it runs low.
+- **History:** a year by day, for all medication or one. Click a line to correct it.
+- **Times** are typed with am or pm, such as "8:30 pm", or as "20:30". A time that could be morning or evening is not accepted.
+- **Reminders** come from the phone, and only for medication it has synced. The PC never reminds you.
+- **"No answer yet"** means that a dose's time has passed, but the phone has not synced since, so it may have an answer. After the next sync it shows Taken, Skipped, or Missed.
+- Times follow the clock of the PC, so set the PC and the phone to the same time zone.
+
 ### Import and export
 - **File > Import...** adds cards and daily tasks as copies, and can replace the daily schedule. You choose which parts to import.
 - **File > Export...** saves the board to a JSON file. Medication is never included.
@@ -73,7 +84,7 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 ### Settings, tray, and closing
 - File > Settings also has "Run on startup" and "Minimize to tray when closed".
 - "Saved phrases..." in File > Settings adds, changes, and removes saved phrases, and sets which are on by default.
-- When medication from a phone is backed up on the PC, File > Settings shows how many there are, without showing any of them. They are managed on the phone. "Delete it everywhere..." deletes all medication and its history after you confirm; the phone deletes it the next time it syncs and stops reminding you.
+- When there is medication, File > Settings shows how many there are, without showing any of them. "Delete it everywhere..." deletes all medication and its history after you confirm; the phone deletes it the next time it syncs and stops reminding you.
 - With the tray option on, closing the window hides the app in the tray. File > Exit always quits.
 - View > Status bar shows or hides the status bar. It is always shown when the app starts.
 - Help > About shows the version.
@@ -84,7 +95,7 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 - TODO, DOING, and DONE are tabs, each with its card count. Swipe from the tab bar or a screen edge, or tap a tab, to change column.
 - Swipe a card right to move it forward and left to move it back.
 - Tap a card to view it and its steps, or tap + to add one. Tap Edit in the view to change the card.
-- In the card view, type a step and tap Add. Tap a step to tick it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and "Run on PC" buttons, and when it was last run.
+- In the card view, type a step and tap Add. Tap a step to tick it. Drag the handle at its right to move it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and "Run on PC" buttons, and when it was last run.
 - "Run on PC" queues the prompt for the PC, which gets it at the next sync. The step's button then reads "Queued"; tap "Queued - cancel" to take it back.
 - Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
 - Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
@@ -92,7 +103,7 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 - The status chip shows the sync state. Tap it for help or details when something is wrong. Pull down or tap Sync now to sync at once.
 - The medication button in the board's toolbar opens your medication. You can have up to 50 medications, each with up to 12 reminder times.
 - Medication reminders come from the phone itself, so they work without the PC and with background sync off. They are planned again after the phone restarts or the app is updated. Tapping a medication notification opens your medication.
-- When the board holds medication added on another phone or before the app was installed again, the app asks whether to remind you on this phone.
+- When the board holds medication added on the PC, on another phone, or before the app was installed again, the app asks whether to remind you on this phone.
 
 ### Settings
 Open Settings from the board's toolbar. It has:
@@ -131,12 +142,12 @@ The Sync window also lists paired phones, which you can revoke, and the last 50 
 - A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe its board and medication first. Unpairing keeps the board on the phone.
 - The PC and the phone must use the same sync protocol. A version with medication does not sync with one without it, so update both.
 - Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins. Steps are merged one by one in the same way, so steps added or ticked on either side are kept.
-- Each medication and dose record is merged as a whole, and the later change wins, except that removing a medication wins over any edit.
+- Each medication and dose record is merged as a whole, and the later change wins, except that removing a medication wins over any edit. If a medication changed on another device while you were editing it, saving asks whether to load the newer version or save yours.
 - The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
 - Replaced values and rejected records are logged on the PC in `sync-log.json` for 30 days. Replaced medication values are not logged.
 
 ## Where data is kept
-- **PC:** `%AppData%\TaskBoard`. `board.json` holds the board, including the backup of the phone's medication, and `settings.json` holds this PC's settings, which are never synced.
+- **PC:** `%AppData%\TaskBoard`. `board.json` holds the board, including medication, and `settings.json` holds this PC's settings, which are never synced.
 - **Phone:** the app's private folder. The pairing token is kept in Android's secure storage. Uninstalling the app deletes the phone's board and medication.
 
 ## Development
@@ -192,7 +203,7 @@ The version for all projects is in `Directory.Build.props`. For each phone relea
 | Folder | Contents |
 |---|---|
 | `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, medication, and the sync client |
-| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's, step editor's, and saved phrases' logic for both apps, kept here so it can be tested without a phone |
+| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's, step editor's, saved phrases', and medication logic for both apps, kept here so it can be tested without a phone |
 | `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
 | `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, medication reminders, notifications, link opening, and token storage |
 | `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |

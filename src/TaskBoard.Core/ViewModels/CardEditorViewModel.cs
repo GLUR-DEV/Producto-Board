@@ -4,7 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace TaskBoard.Core.ViewModels;
 
-public enum SaveResult { Saved, Invalid, DeletedElsewhere }
+/// <summary>ChangedElsewhere is only for medication, which is saved as a whole: ask before replacing the other change.</summary>
+public enum SaveResult { Saved, Invalid, DeletedElsewhere, ChangedElsewhere }
 
 /// <summary>One resource line in the editor.</summary>
 public sealed partial class ResourceRow : ObservableObject

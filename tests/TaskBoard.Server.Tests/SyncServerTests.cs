@@ -52,6 +52,31 @@ public class SyncServerTests
     });
 
     [Fact]
+    public Task RemembersWhenAPhoneLastSynced() => Run(async (client, store, pairing, log) =>
+    {
+        await SignIn(client, pairing);
+        Assert.Null(pairing.Devices[0].LastSync);
+        Assert.Equal(HttpStatusCode.UpgradeRequired, (await Sync(client, protocol: 2)).StatusCode);
+        Assert.Null(pairing.Devices[0].LastSync); // seen, but its changes did not arrive
+        DateTimeOffset? whenTold = null;
+        log.Synced += _ => whenTold = pairing.Devices[0].LastSync;
+        await Sync(client);
+        Assert.NotNull(whenTold);
+    });
+
+    [Fact]
+    public void LastSyncSurvivesARestartAndIsMissingInOlderFiles()
+    {
+        string path = TempFile();
+        File.WriteAllText(path, """[{"Name":"a","TokenHash":"x","Created":"2026-12-01T00:00:00+00:00","LastSeen":"2026-12-01T00:00:00+00:00"}]""");
+        var pairing = new Pairing(path);
+        Assert.Null(Assert.Single(pairing.Devices).LastSync);
+        pairing.Synced("x");
+        pairing.Synced("unknown");
+        Assert.NotNull(Assert.Single(new Pairing(path).Devices).LastSync);
+    }
+
+    [Fact]
     public Task RefusesBadRequests() => Run(async (client, store, pairing, log) =>
     {
         await SignIn(client, pairing);

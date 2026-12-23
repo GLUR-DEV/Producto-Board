@@ -40,6 +40,9 @@ public class CardPageViewModelTests
         Assert.False(vm.SetDone(vm.Steps[0].Id, true));
         Assert.False(vm.Steps[0].Done);
         Assert.Equal("Steps (1)", vm.StepsTitle);
+        vm.AddStep("b");
+        vm.PlaceStep(vm.Steps[1].Id, vm.Steps[0].Id);
+        Assert.Equal(["b", "a"], vm.Steps.Select(s => s.Text));
     }
 
     [Fact]
@@ -55,6 +58,9 @@ public class CardPageViewModelTests
         row.IsExpanded = true;
         vm.MoveStep(row.Id, up: true);
         Assert.Same(row, vm.Steps[0]);
+        Assert.True(row.ShowPrompt);
+        vm.PlaceStep(row.Id, null);
+        Assert.Same(row, vm.Steps[1]);
         Assert.True(row.ShowPrompt);
     }
 

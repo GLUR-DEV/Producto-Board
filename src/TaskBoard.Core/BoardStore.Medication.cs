@@ -12,7 +12,7 @@ public sealed partial class BoardStore
         lock (_gate) return (_doc.Medications.Where(m => !m.Removed).ToList(), _doc.Doses.ToList());
     }
 
-    /// <summary>For the PC, which only says that there is something: the medication, also what was deleted but left its history.</summary>
+    /// <summary>For the settings of the PC, which only say that there is something: the medication, also what was deleted but left its history.</summary>
     public int MedicationCount()
     {
         lock (_gate)
@@ -141,7 +141,8 @@ public sealed partial class BoardStore
             if (_doc.Doses.Find(d => d.Id == id && !d.Removed) is not { } dose) return false;
             found = true;
             at = state == DoseState.Taken ? at ?? dose.At ?? LocalNow : null;
-            if ((dose.State, dose.At) == (state, at)) return false;
+            // One that was only written down because its time passed has no stamp. Confirming it makes it the person's answer.
+            if ((dose.State, dose.At) == (state, at) && dose.Stamp.Length > 0) return false;
             // An as-needed one belongs to the day on which it was taken
             Put(dose with { State = state, At = at, Day = dose.Due is null && at is { } taken ? DateOnly.FromDateTime(taken.DateTime) : dose.Day });
             return true;
@@ -193,11 +194,14 @@ public sealed partial class BoardStore
     private bool Prune()
     {
         var oldest = Today.AddDays(-MedSchedule.KeepDays);
-        // The stock is worked out from the history, so before entries go the count starts anew. The PC never shows it.
+        // The stock is worked out from the history, so before entries go the count starts anew. Only the phone does this: the PC may
+        // not know yet what was taken lately, so it keeps the entries that a count still needs.
         if (_role == StoreRole.Client)
             foreach (var med in _doc.Medications.Where(m => m is { Removed: false, StockBase: not null } && m.StockFrom < LocalNow.AddDays(-300)).ToList())
                 Put(med with { StockBase = MedSchedule.Stock(med, _doc.Doses), StockFrom = LocalNow });
-        return _doc.Doses.RemoveAll(d => d.Day < oldest) > 0;
+        var counted = _role == StoreRole.Client ? []
+            : _doc.Medications.Where(m => m is { Removed: false, StockBase: not null }).ToDictionary(m => m.Id, m => m.StockFrom);
+        return _doc.Doses.RemoveAll(d => d.Day < oldest && !(counted.TryGetValue(d.MedId, out var from) && d.At > from)) > 0;
     }
 
     private MedRecord? FindMed(Guid id) => _doc.Medications.Find(m => m.Id == id && !m.Removed);

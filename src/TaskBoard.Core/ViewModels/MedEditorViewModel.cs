@@ -22,6 +22,7 @@ public sealed partial class MedEditorViewModel : ObservableObject
     public static readonly IReadOnlyList<int> RepeatCountChoices = [0, 1, 3, 6];
 
     private readonly BoardStore _store;
+    private readonly TimeProvider? _time;
     private readonly MedRecord? _before;
     private readonly string _firstState, _firstStock;
 
@@ -54,7 +55,7 @@ public sealed partial class MedEditorViewModel : ObservableObject
 
     public MedEditorViewModel(BoardStore store, MedRecord? before, TimeProvider? time = null)
     {
-        (_store, _before) = (store, before);
+        (_store, _before, _time) = (store, before, time);
         var today = (time ?? TimeProvider.System).GetLocalNow().Date;
         (Start, End) = (today, today);
         Days = DailySchedule.Week.Select(d => new ScheduleDay(d) { IsOn = before is null || before.AsNeeded || before.Days.Contains(d) }).ToList();
@@ -79,6 +80,10 @@ public sealed partial class MedEditorViewModel : ObservableObject
     }
 
     public bool IsNew => _before is null;
+
+    /// <summary>A fresh editor with what another device saved, or null when the medication has gone.</summary>
+    public MedEditorViewModel? Newer() =>
+        _store.Medication().Meds.Find(m => m.Id == _before?.Id) is { } med ? new(_store, med, _time) : null;
     public IReadOnlyList<string> UnitChoices { get; } = [.. MedText.Units, OwnUnitChoice];
     public IReadOnlyList<ScheduleDay> Days { get; }
     public ObservableCollection<MedTimeRow> Times { get; } = [];
@@ -124,7 +129,17 @@ public sealed partial class MedEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(CanAddTime));
     }
 
-    public SaveResult Save()
+    /// <summary>
+    /// What a change on another device would lose here. Not the stamp, what is left and when the times began to count: those also
+    /// change without anyone editing, and saving keeps them.
+    /// </summary>
+    private static string Content(MedRecord med) => MedRules.Show(med with
+    {
+        Stamp = "", StockFrom = default, StockBase = med.StockBase is null ? null : 0, Times = med.Times.Select(t => t with { From = default }).ToList()
+    });
+
+    /// <param name="replace">Saves over a change that another device made since this editor was opened.</param>
+    public SaveResult Save(bool replace = false)
     {
         Error = "";
         if (Name.Trim().Length == 0) return Fail("Please enter a name.");
@@ -182,8 +197,13 @@ public sealed partial class MedEditorViewModel : ObservableObject
         }
         bool newStock = CountsStock && (_before?.StockBase is null || Stock.Trim() != _firstStock);
 
+        var current = _before is null ? null : _store.Medication().Meds.Find(m => m.Id == _before.Id);
+        if (!replace && current is not null && Content(current) != Content(_before!)) return SaveResult.ChangedElsewhere;
+
         var med = (_before ?? new MedRecord()) with
         {
+            // Not in this editor, so one that was paused elsewhere stays paused
+            State = current?.State ?? _before?.State ?? MedState.Active,
             Name = Name.Trim(), Unit = Unit, Strength = Strength.Trim(), Instructions = Instructions.Trim(), Color = Color, Shape = Shape,
             AsNeeded = AsNeeded, Amount = amount, HoursApart = hours, MaxPerDay = max, Days = AsNeeded ? [] : days, Times = times,
             Start = start, End = end, RepeatMinutes = RepeatMinutes, RepeatCount = RepeatCount,

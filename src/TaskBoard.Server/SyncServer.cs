@@ -82,6 +82,7 @@ public static class SyncServer
             }
 
             var log = store.MergeFrom(incoming);
+            pairing.Synced(device.TokenHash); // before the log, which tells the app that a phone has synced
             activity.Add(device.Name, log, rejected);
             return Results.Text(Reply(store, since), "application/json");
         });

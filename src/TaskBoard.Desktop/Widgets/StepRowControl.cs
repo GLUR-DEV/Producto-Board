@@ -2,10 +2,11 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Widgets;
 
-/// <summary>One step in the card view: tick box, text, a Prompt button when it has one, and a menu. The prompt opens below.</summary>
+/// <summary>One step in the card view: grip, tick box, text, a Prompt button when it has one, and a menu. The prompt opens below.</summary>
 internal sealed class StepRowControl : Control
 {
     private readonly WrapText _text;
+    private readonly Color _textColor;
     private readonly DarkCheckBox? _tick;
     private readonly RoundedButton? _promptButton;
     private readonly RoundedButton _more;
@@ -30,6 +31,8 @@ internal sealed class StepRowControl : Control
         SetStyle(Gfx.PaintStyles, true);
         BackColor = Theme.Window;
 
+        Grip = new StepGrip { AccessibleName = $"Drag {step.Text}" };
+        Controls.Add(Grip);
         if (step.CanTick)
         {
             _tick = new DarkCheckBox
@@ -40,7 +43,8 @@ internal sealed class StepRowControl : Control
             _tick.CheckedChanged += (_, _) => Ticked?.Invoke(_tick.Checked);
             Controls.Add(_tick);
         }
-        _text = new WrapText(step.Text, Theme.Body, step.Done ? Theme.TextDisabled : Theme.Text) { Strikeout = step.Done };
+        _textColor = step.Done ? Theme.TextDisabled : Theme.Text;
+        _text = new WrapText(step.Text, Theme.Body, _textColor) { Strikeout = step.Done };
         Controls.Add(_text);
 
         if (step.HasPrompt)
@@ -73,6 +77,15 @@ internal sealed class StepRowControl : Control
     }
 
     public StepRow Step { get; }
+    public StepGrip Grip { get; }
+
+    /// <summary>While it is dragged.</summary>
+    public void SetDimmed(bool dimmed)
+    {
+        _text.ForeColor = dimmed ? Theme.CardBorder : _textColor;
+        foreach (Control control in Controls)
+            if (control != Grip && control != _text) control.Enabled = !dimmed;
+    }
 
     public void FocusTick() => (_tick as Control ?? _more).Focus();
 
@@ -106,10 +119,11 @@ internal sealed class StepRowControl : Control
     /// <summary>Places everything for this width and sets the height to fit.</summary>
     public void Arrange(int width)
     {
-        int line = Dp(24), gap = Dp(6), left = _tick is null ? 0 : Dp(26), right = width;
+        int line = Dp(24), gap = Dp(6), tick = Dp(16), left = tick + (_tick is null ? 0 : Dp(26)), right = width;
+        Grip.SetBounds(0, 0, Dp(12), line);
         _more.SetBounds(right -= Dp(30), 0, Dp(30), line);
         if (_promptButton is not null) _promptButton.SetBounds(right -= Dp(60) + gap, 0, Dp(60), line);
-        _tick?.SetBounds(0, 0, Dp(20), line);
+        _tick?.SetBounds(tick, 0, Dp(20), line);
 
         int textWidth = right - gap - left, textHeight = _text.HeightFor(textWidth), top = Dp(4);
         _text.SetBounds(left, top, textWidth, textHeight);

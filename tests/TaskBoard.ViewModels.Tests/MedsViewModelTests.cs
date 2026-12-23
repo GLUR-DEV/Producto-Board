@@ -251,6 +251,119 @@ public class MedsViewModelTests
         Assert.Equal(26m, MedSchedule.Stock(r.Store.Medication().Meds[0], r.Store.Medication().History));
         r.Store.RemoveMedication(med.Id, true);
         Assert.Equal(SaveResult.DeletedElsewhere, again.Save());
+        Assert.Null(again.Newer());
+    }
+
+    [Fact]
+    public void A_change_made_elsewhere_is_not_replaced_without_asking()
+    {
+        using var r = new MedRig();
+        var id = r.Add(new MedRecord { Name = "A", StockBase = 10 }, ("08:00", null));
+        MedRecord Med() => r.Store.Medication().Meds.Single();
+        MedEditorViewModel Open() => new(r.Store, Med(), r);
+
+        var mine = Open();
+        mine.Name = "Mine";
+        r.Store.SaveMedication(Med() with { Strength = "20 mg" }, false);
+        r.Store.SetMedState(id, MedState.Paused);
+        Assert.Equal(SaveResult.ChangedElsewhere, mine.Save());
+        Assert.Equal(("A", "20 mg"), (Med().Name, Med().Strength));
+        var newer = mine.Newer()!;
+        Assert.Equal(("A", "20 mg", false), (newer.Name, newer.Strength, newer.HasChanges));
+
+        // Pausing is not in the form, so saving over the rest leaves it alone
+        Assert.Equal(SaveResult.Saved, mine.Save(replace: true));
+        Assert.Equal(("Mine", "", MedState.Paused), (Med().Name, Med().Strength, Med().State));
+
+        // A mistake in the form comes first, and a refill is no conflict because it is kept
+        mine = Open();
+        r.Store.Refill(id, 5);
+        mine.Name = "";
+        Assert.Equal(SaveResult.Invalid, mine.Save());
+        mine.Name = "Again";
+        Assert.Equal(SaveResult.Saved, mine.Save());
+        Assert.Equal(15m, Med().StockBase);
+    }
+
+    // ---- On the PC ----------------------------------------------------------
+
+    [Fact]
+    public void The_PC_does_not_call_a_dose_missed_before_the_phone_has_synced()
+    {
+        using var r = new MedRig(on: false);
+        var pc = new BoardStore(BoardStore.CreateEmpty(), StoreRole.Hub, r);
+        var med = new MedRecord { Name = "A", Days = DailySchedule.AllDays(), Times = [new(new(8, 0), null, 1), new(new(20, 0), null, 1)] };
+        pc.SaveMedication(med, true);
+        var news = new PhoneNews(true, null);
+        using var vm = new MedsViewModel(pc, () => news, a => a(), r);
+        using var history = new MedHistoryViewModel(pc, a => a(), r, () => news);
+        Assert.Contains("not synced yet", vm.PhoneNote);
+        Assert.False(vm.NeedsChoice || vm.ShowsOffNote || vm.HasWarning);
+
+        void Expect(string state, bool missed, string summary)
+        {
+            vm.Refresh();
+            history.Refresh();
+            Assert.Equal((state, missed, "0 of 2 done"), (vm.Doses[0].State, vm.Doses[0].IsMissed, vm.Summary));
+            Assert.Equal((state, missed), (history.Rows[0].State, history.Rows[0].IsMissed));
+            Assert.Equal(summary, history.Summary);
+        }
+        r.Now = r.Now.AddHours(4); // 11:00, an hour after it closed
+        Expect("No answer yet", false, "Nothing in the last 30 days.");
+        news = new(true, r.Now.AddHours(-2)); // while it could still be taken
+        Expect("No answer yet", false, "Nothing in the last 30 days.");
+
+        // Editing writes missed doses down, which does not make them certain
+        pc.SaveMedication(pc.Medication().Meds[0] with { Name = "B" }, false);
+        Assert.Single(pc.Medication().History);
+        Expect("No answer yet", false, "Nothing in the last 30 days.");
+
+        news = new(true, r.Now);
+        Expect("Missed", true, "Taken 0 of 1 in the last 30 days.");
+        Assert.EndsWith("Last synced today at 11:00 AM.", vm.PhoneNote);
+        news = new(false, null);
+        Expect("Missed", true, "Taken 0 of 1 in the last 30 days.");
+        Assert.Contains("nothing will remind you", vm.PhoneNote);
+
+        // What the person says is certain, also before the next sync
+        news = new(true, null);
+        var editor = vm.CreateDoseEditor(vm.Doses[0])!;
+        editor.State = DoseState.Missed;
+        Assert.Equal(SaveResult.Saved, editor.Save());
+        Expect("Missed", true, "Taken 0 of 1 in the last 30 days.");
+    }
+
+    [Fact]
+    public void An_answer_from_the_phone_replaces_what_the_PC_wrote_down()
+    {
+        using var r = new MedRig();
+        var id = r.Add("A", ("08:00", null));
+        var pc = new BoardStore(BoardStore.CreateEmpty(), StoreRole.Hub, r);
+        pc.MergeFrom(r.Store.Snapshot());
+        r.Until(8, 5);
+        r.Reminders.Answer(r.Keys, DoseState.Taken);
+        r.Now = r.Now.AddHours(3);
+        pc.SaveMedication(pc.Medication().Meds[0] with { Name = "B" }, false);
+        r.Store.MergeFrom(pc.Snapshot());
+        pc.MergeFrom(r.Store.Snapshot());
+        Assert.Equal(DoseState.Taken, Assert.Single(pc.Medication().History).State);
+        Assert.Equal(DoseState.Taken, Assert.Single(r.Store.Medication().History).State);
+        Assert.Equal("B", r.Store.Medication().Meds.Single(m => m.Id == id).Name);
+    }
+
+    [Fact]
+    public void A_dose_answered_on_the_PC_stops_the_reminder_on_the_phone()
+    {
+        using var r = new MedRig();
+        r.Add("A", ("08:00", null));
+        r.Until(8);
+        Assert.Single(r.Due);
+        var pc = new BoardStore(BoardStore.CreateEmpty(), StoreRole.Hub, r);
+        pc.MergeFrom(r.Store.Snapshot());
+        using var vm = new MedsViewModel(pc, () => new(true, r.Now), a => a(), r);
+        Assert.True(vm.Answer(vm.Doses[0], DoseState.Taken));
+        r.Store.MergeFrom(pc.Snapshot());
+        Assert.Empty(r.Due);
     }
 
     [Fact]

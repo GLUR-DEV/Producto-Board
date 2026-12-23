@@ -22,6 +22,13 @@ internal sealed class CardViewForm : Form
     private bool _dialogOpen;
     private bool _laying;
 
+    // A step that is being dragged
+    private readonly System.Windows.Forms.Timer _dragScroll = new() { Interval = 30 };
+    private StepRowControl? _dragged;
+    private Panel? _dropLine;
+    private Guid? _dropBefore;       // null is the end of the list
+    private bool _rebuildAfterDrag;
+
     /// <param name="card">Disposed by the caller.</param>
     /// <param name="guarded">Runs something that shows another dialog, so the board waits with its own work.</param>
     /// <param name="run">Runs the prompt of the step with this id in Claude Code. True asks for a new tab.</param>
@@ -72,6 +79,7 @@ internal sealed class CardViewForm : Form
         ActiveControl = _newStep;
 
         _scroll.ClientSizeChanged += (_, _) => Arrange();
+        _dragScroll.Tick += (_, _) => ScrollWhileDragging();
         _card.Refreshed += OnRefreshed;
         Rebuild();
     }
@@ -88,6 +96,7 @@ internal sealed class CardViewForm : Form
         BeginInvoke(() =>
         {
             _rebuildPending = false;
+            if (_dragged is not null) { _rebuildAfterDrag = true; return; } // it would remove the step under the mouse
             if (!CloseIfGone()) Rebuild();
         });
     }
@@ -156,6 +165,9 @@ internal sealed class CardViewForm : Form
             row.EditRequested += () => Edit(step, promptFirst: true);
             row.RunRequested += async newTab => await _run(this, step.Id, newTab);
             row.MenuRequested += under => ShowMenu(step, under);
+            row.Grip.Started += () => StartDrag(row);
+            row.Grip.Moved += ShowDropLine;
+            row.Grip.Ended += EndDrag;
             _rows.Add(row);
             Add(row, 8);
         }
@@ -194,6 +206,7 @@ internal sealed class CardViewForm : Form
                 var origin = _scroll.AutoScrollPosition;
                 foreach (Control control in _scroll.Controls)
                 {
+                    if (control == _dropLine) continue;
                     y += control.Margin.Top;
                     if (control is StepRowControl row) row.Arrange(width);
                     else if (control is WrapText text)
@@ -210,6 +223,69 @@ internal sealed class CardViewForm : Form
             }
         }
         finally { _laying = false; }
+    }
+
+    // ---- Dragging a step ----------------------------------------------------
+
+    private void StartDrag(StepRowControl row)
+    {
+        _dragged = row;
+        row.SetDimmed(true);
+        _dropLine = new Panel { BackColor = Theme.Accent, Height = Dp(2), Enabled = false };
+        _scroll.Controls.Add(_dropLine);
+        _dropLine.BringToFront();
+        ShowDropLine();
+        _dragScroll.Start();
+    }
+
+    private void ShowDropLine()
+    {
+        if (_dropLine is null || _dragged is null) return;
+        int mouse = _scroll.PointToClient(_dragged.Grip.Mouse).Y;
+        var next = _rows.Find(r => mouse < r.Top + r.Height / 2);
+        _dropBefore = next?.Step.Id;
+        int y = next is null ? _rows[^1].Bottom + Dp(3) : next.Top - Dp(5); // in the middle of the gap
+        _dropLine.SetBounds(_rows[0].Left, y, _rows[0].Width, Dp(2));
+    }
+
+    private void ScrollWhileDragging()
+    {
+        if (_dragged is null) return;
+        int mouse = _scroll.PointToClient(_dragged.Grip.Mouse).Y, edge = Dp(28), speed = Dp(9);
+        int by = mouse < edge ? -speed : mouse > _scroll.ClientSize.Height - edge ? speed : 0;
+        if (by == 0) return;
+        _scroll.AutoScrollPosition = new Point(0, Math.Max(0, -_scroll.AutoScrollPosition.Y + by));
+        ShowDropLine();
+    }
+
+    private void EndDrag(bool drop)
+    {
+        if (_dragged is not { } row) return;
+        _dragged = null;
+        _dragScroll.Stop();
+        _dropLine?.Dispose();
+        _dropLine = null;
+        row.SetDimmed(false);
+        if (drop) _card.PlaceStep(row.Step.Id, _dropBefore);
+        if (!_rebuildAfterDrag) return;
+        _rebuildAfterDrag = false;
+        OnRefreshed();
+    }
+
+    /// <summary>Esc ends a drag instead of closing the view. Alt with an arrow moves the step that has the focus.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (_dragged is not null)
+        {
+            if (keyData == Keys.Escape) _dragged.Grip.Cancel();
+            return true;
+        }
+        if (keyData is (Keys.Alt | Keys.Up) or (Keys.Alt | Keys.Down) && _rows.Find(r => r.ContainsFocus) is { } row)
+        {
+            _card.MoveStep(row.Step.Id, up: keyData == (Keys.Alt | Keys.Up));
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
     }
 
     // ---- Steps --------------------------------------------------------------
@@ -260,8 +336,10 @@ internal sealed class CardViewForm : Form
         _menu.Items.Add("&Edit...", null, (_, _) => Edit(step));
         if (!step.HasPrompt) _menu.Items.Add("Add &prompt...", null, (_, _) => Edit(step, promptFirst: true, addPrompt: true));
         if (step.IsQueued) _menu.Items.Add("&Remove from queue", null, (_, _) => _card.SetQueued(step.Id, false));
-        _menu.Items.Add("Move &up", null, (_, _) => _card.MoveStep(step.Id, up: true)).Enabled = at > 0;
-        _menu.Items.Add("Move &down", null, (_, _) => _card.MoveStep(step.Id, up: false)).Enabled = at < _card.Steps.Count - 1;
+        void Move(string text, string keys, bool up, bool enabled) => _menu.Items.Add(
+            new ToolStripMenuItem(text, null, (_, _) => _card.MoveStep(step.Id, up)) { Enabled = enabled, ShortcutKeyDisplayString = keys });
+        Move("Move &up", "Alt+Up", up: true, at > 0);
+        Move("Move &down", "Alt+Down", up: false, at < _card.Steps.Count - 1);
         _menu.Items.Add("&Delete", null, (_, _) => Delete(step));
         _menu.Show(under, new Point(0, under.Height));
     }
@@ -279,6 +357,7 @@ internal sealed class CardViewForm : Form
         {
             _card.Refreshed -= OnRefreshed;
             _menu.Dispose();
+            _dragScroll.Dispose();
         }
         base.Dispose(disposing);
     }

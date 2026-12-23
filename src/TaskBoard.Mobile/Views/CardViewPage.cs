@@ -16,7 +16,19 @@ public sealed class CardViewPage : ContentPage
     private readonly CardListViewModel _list;
     private readonly TaskCompletionSource<bool> _closed = new();
     private readonly VerticalStackLayout _links = new() { Spacing = 8 };
-    private bool _busy; // another page or question is open over this one
+    private readonly VerticalStackLayout _steps = new() { Spacing = 10 };
+    private readonly BoxView _dropLine = new()
+    {
+        Color = Palette.Accent, HeightRequest = 2, VerticalOptions = LayoutOptions.Start, InputTransparent = true, IsVisible = false
+    };
+    private readonly ScrollView _scroll = new();
+    private bool _busy; // another page or question is open over this one, or a step is being dragged
+
+    // A step that is being dragged
+    private View? _dragged;
+    private IDispatcherTimer? _dragScroll;
+    private Guid? _dropBefore; // null is the end of the list
+    private float _finger;
 
     /// <summary>Opens the view over the current page. Returns once it has closed.</summary>
     public static async Task ShowAsync(INavigation navigation, CardListViewModel list, Guid id)
@@ -77,10 +89,9 @@ public sealed class CardViewPage : ContentPage
                 convert: (string? text) => (text ?? "").ReplaceLineEndings("\n").Trim()) // saved with Windows line breaks
             .Bind(IsVisibleProperty, display + nameof(CardDisplay.HasDescription));
 
-        var steps = new VerticalStackLayout { Spacing = 10 };
-        BindableLayout.SetItemsSource(steps, card.Steps);
-        BindableLayout.SetItemTemplate(steps, new DataTemplate(StepView));
-        BindableLayout.SetEmptyView(steps, new Label { Text = "No steps yet. Add the first one below.", TextColor = Palette.TextMuted });
+        BindableLayout.SetItemsSource(_steps, card.Steps);
+        BindableLayout.SetItemTemplate(_steps, new DataTemplate(StepView));
+        BindableLayout.SetEmptyView(_steps, new Label { Text = "No steps yet. Add the first one below.", TextColor = Palette.TextMuted });
 
         var body = new VerticalStackLayout
         {
@@ -91,13 +102,14 @@ public sealed class CardViewPage : ContentPage
                 new BoxView { HeightRequest = 1, Color = Palette.CardBorder, Margin = new Thickness(0, 10) },
                 new Label { FontAttributes = FontAttributes.Bold, TextColor = Palette.TextMuted }
                     .Bind(Label.TextProperty, nameof(CardPageViewModel.StepsTitle)),
-                steps
+                new Grid { Children = { _steps, _dropLine } }
             }
         };
 
         var page = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
         page.Add(header, 0, 0);
-        page.Add(new ScrollView { Content = body }, 0, 1);
+        _scroll.Content = body;
+        page.Add(_scroll, 0, 1);
         page.Add(AddRow(), 0, 2);
         Content = page;
         // Keeps the header clear of the status bar and the add row clear of the keyboard
@@ -214,15 +226,22 @@ public sealed class CardViewPage : ContentPage
         var more = CardEditorPage.SmallButton("...", Palette.Column).SemanticDescription("Step actions");
         more.VerticalOptions = LayoutOptions.Start;
 
+        var handle = new Label
+        {
+            Text = "\u2261", FontSize = 26, WidthRequest = 36, HeightRequest = 40, TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Start,
+            HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center
+        }.SemanticDescription("Drag to reorder. The step actions can also move it.");
+
         var line = new Grid
         {
             ColumnSpacing = 8,
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) }
         };
         line.Add(tick, 0);
         line.Add(text, 1);
         line.Add(prompt, 2);
         line.Add(more, 3);
+        line.Add(handle, 4);
 
         var copy = CardEditorPage.SmallButton("Copy", Palette.Accent);
         var edit = CardEditorPage.SmallButton("Edit", Palette.Column);
@@ -253,6 +272,7 @@ public sealed class CardViewPage : ContentPage
         {
             if (view.BindingContext is StepRow step) await action(step);
         }
+        DragHandle.Attach(handle, () => StartDrag(view), MoveDrag, EndDrag);
         OnTap(tick, () => With(TickAsync));
         OnTap(text, () => With(TickAsync));
         prompt.Clicked += async (_, _) => await With(step => { step.IsExpanded = !step.IsExpanded; return Task.CompletedTask; });
@@ -271,6 +291,62 @@ public sealed class CardViewPage : ContentPage
             copy.Text = "Copy";
         });
         return view;
+    }
+
+    // ---- Dragging a step ----------------------------------------------------
+
+    private bool StartDrag(View step)
+    {
+        if (_busy) return false;
+        _busy = true;
+        _dragged = step;
+        step.Opacity = 0.4;
+        _dropLine.IsVisible = true;
+        _dragScroll = Dispatcher.CreateTimer();
+        _dragScroll.Interval = TimeSpan.FromMilliseconds(30);
+        _dragScroll.Tick += (_, _) => ScrollWhileDragging();
+        _dragScroll.Start();
+        return true;
+    }
+
+    private void MoveDrag(float finger)
+    {
+        _finger = finger;
+        var rows = _steps.Children.OfType<View>().ToList();
+        if (_dragged is null || rows.Count == 0) return;
+        double y = DragHandle.Within(_steps, finger);
+        var next = rows.Find(r => y < r.Y + r.Height / 2);
+        _dropBefore = (next?.BindingContext as StepRow)?.Id;
+        _dropLine.TranslationY = next is null ? rows[^1].Y + rows[^1].Height + 4 : Math.Max(0, next.Y - 6); // in the middle of the gap
+    }
+
+    /// <summary>Near the upper or lower edge the page scrolls along.</summary>
+    private async void ScrollWhileDragging()
+    {
+        const double edge = 56, speed = 10;
+        double y = DragHandle.Within(_scroll, _finger);
+        double by = y < edge ? -speed : y > _scroll.Height - edge ? speed : 0;
+        double to = Math.Clamp(_scroll.ScrollY + by, 0, Math.Max(0, _scroll.ContentSize.Height - _scroll.Height));
+        if (_dragged is null || by == 0 || to == _scroll.ScrollY) return;
+        await _scroll.ScrollToAsync(0, to, false);
+        MoveDrag(_finger);
+    }
+
+    private void EndDrag(bool drop)
+    {
+        if (_dragged is not { } view) return;
+        _dragScroll?.Stop();
+        (_dragged, _dragScroll, _busy) = (null, null, false);
+        _dropLine.IsVisible = false;
+        view.Opacity = 1;
+        if (drop && view.BindingContext is StepRow step) _card.PlaceStep(step.Id, _dropBefore);
+        CloseIfGone();
+    }
+
+    protected override void OnDisappearing()
+    {
+        base.OnDisappearing();
+        EndDrag(false);
     }
 
     // ---- Steps --------------------------------------------------------------

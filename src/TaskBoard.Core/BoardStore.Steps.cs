@@ -95,16 +95,38 @@ public sealed partial class BoardStore
             var steps = Steps.Live(card);
             int from = steps.IndexOf(step), to = from + (up ? -1 : 1);
             if (to < 0 || to >= steps.Count) return false;
-            steps.RemoveAt(from);
-            steps.Insert(to, step);
-
-            double? before = to > 0 ? steps[to - 1].Order : null, after = to < steps.Count - 1 ? steps[to + 1].Order : null;
-            double order = before is null ? after!.Value - 1 : after is null ? before.Value + 1 : (before.Value + after.Value) / 2;
-            if ((before is null || order > before) && (after is null || order < after)) SetOrder(step, order);
-            else // no room between the neighbours: number them all again
-                for (int i = 0; i < steps.Count; i++) SetOrder(steps[i], i + 1);
+            Place(steps, from, to);
             return true;
         });
+
+    /// <summary>
+    /// Moves a step to just before another one, or to the end when <paramref name="before"/> is null. It names the neighbour
+    /// instead of a number, because steps can come and go on another device while one is dragged. Nothing happens when that one has gone.
+    /// </summary>
+    public bool PlaceStep(Guid cardId, Guid stepId, Guid? before, bool daily = false) =>
+        ChangeStep(cardId, stepId, daily, (card, step) =>
+        {
+            var steps = Steps.Live(card);
+            int from = steps.IndexOf(step), to = before is null ? steps.Count : steps.FindIndex(s => s.Id == before);
+            if (to < 0) return false;
+            if (to > from) to--; // the step leaves its own place first
+            if (to == from) return false;
+            Place(steps, from, to);
+            return true;
+        });
+
+    /// <summary>Gives the step an order between its new neighbours, so the others keep theirs.</summary>
+    private void Place(List<StepRecord> steps, int from, int to)
+    {
+        var step = steps[from];
+        steps.RemoveAt(from);
+        steps.Insert(to, step);
+        double? before = to > 0 ? steps[to - 1].Order : null, after = to < steps.Count - 1 ? steps[to + 1].Order : null;
+        double order = before is null ? after!.Value - 1 : after is null ? before.Value + 1 : (before.Value + after.Value) / 2;
+        if ((before is null || order > before) && (after is null || order < after)) SetOrder(step, order);
+        else // no room between the neighbours: number them all again
+            for (int i = 0; i < steps.Count; i++) SetOrder(steps[i], i + 1);
+    }
 
     public bool DeleteStep(Guid cardId, Guid stepId, bool daily = false) =>
         ChangeStep(cardId, stepId, daily, (card, step) =>

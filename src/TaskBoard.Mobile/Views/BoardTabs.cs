@@ -89,7 +89,7 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
         try
         {
             bool here = await DisplayAlertAsync("Remind you on this phone?",
-                "Your board holds medication that was added on another phone or before the app was installed again. You can change this in Settings.",
+                "Your board holds medication that was added on your PC, on another phone, or before the app was installed again. You can change this in Settings.",
                 "Remind me here", "Not on this phone");
             await _meds.SetRemindersAsync(here);
         }

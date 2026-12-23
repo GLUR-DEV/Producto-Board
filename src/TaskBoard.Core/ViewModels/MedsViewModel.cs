@@ -17,8 +17,9 @@ public interface IMedSystem
 /// <summary>A dose in today's list.</summary>
 /// <param name="EntryId">Null while there is no record of it.</param>
 /// <param name="IsOpen">It can be taken now and has no answer.</param>
+/// <param name="IsUnsure">On the PC: its time has passed, but the phone may have an answer that is not synced yet.</param>
 public sealed record DoseRow(DoseKey? Key, Guid? EntryId, string Time, string Name, string Detail, string Note, string State,
-    bool IsOpen, bool IsUpcoming, bool IsMissed, int Color, MedShape Shape)
+    bool IsOpen, bool IsUpcoming, bool IsMissed, int Color, MedShape Shape, bool IsUnsure = false)
 {
     public bool HasNote => Note.Length > 0;
     public bool HasState => State.Length > 0;
@@ -37,13 +38,39 @@ public sealed record MedRow(Guid Id, string Heading, string Name, string Detail,
     public bool HasStock => Stock.Length > 0;
 }
 
-/// <summary>The medication screens of the phone: today's doses, the list of all, and the reminder settings.</summary>
+/// <summary>What the PC knows of the phone, which is the one that reminds.</summary>
+/// <param name="LastSync">When a phone last brought its changes. Null when none has.</param>
+public sealed record PhoneNews(bool IsPaired, DateTimeOffset? LastSync)
+{
+    public const string NoAnswer = "No answer yet";
+
+    /// <summary>Answers from before this moment are here. Without a phone nothing more will come.</summary>
+    public DateTimeOffset KnownUntil => !IsPaired ? DateTimeOffset.MaxValue : LastSync ?? DateTimeOffset.MinValue;
+
+    /// <summary>For the edit form.</summary>
+    public string ReminderNote => IsPaired ? "Reminders come from your phone, after it syncs."
+        : "No phone is paired with this PC, so nothing will remind you.";
+
+    /// <summary>The same with the last sync, for today's list.</summary>
+    public string Describe(DateTimeOffset now)
+    {
+        if (!IsPaired) return ReminderNote;
+        if (LastSync is not { } last) return $"{ReminderNote} It has not synced yet.";
+        last = last.ToOffset(now.Offset);
+        string when = last.Date == now.Date ? "today" : MedText.Date(DateOnly.FromDateTime(last.DateTime));
+        return $"{ReminderNote} Last synced {when} at {MedText.Time(last)}.";
+    }
+}
+
+/// <summary>The medication screens: today's doses and the list of all, for both apps, and the reminder settings of the phone.</summary>
 public sealed partial class MedsViewModel : ObservableObject, IDisposable
 {
     private readonly BoardStore _store;
-    private readonly PhoneSettings _settings;
-    private readonly MedReminders _reminders;
-    private readonly IMedSystem _system;
+    // Null on the PC, which never reminds
+    private readonly PhoneSettings? _settings;
+    private readonly MedReminders? _reminders;
+    private readonly IMedSystem? _system;
+    private readonly Func<PhoneNews>? _phone; // null on the phone itself
     private readonly Action<Action> _onUi;
     private readonly TimeProvider _time;
     private bool _disposed, _loading;
@@ -63,11 +90,22 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _needsChoice;
     [ObservableProperty] private bool _remindersOn;
     [ObservableProperty] private TimeSpan? _refillTime;
+    /// <summary>On the PC: where reminders come from, and when the phone last synced.</summary>
+    [ObservableProperty] private string _phoneNote = "";
 
     public MedsViewModel(BoardStore store, PhoneSettings settings, MedReminders reminders, IMedSystem system, Action<Action> onUi,
         TimeProvider? time = null)
     {
         (_store, _settings, _reminders, _system, _onUi, _time) = (store, settings, reminders, system, onUi, time ?? TimeProvider.System);
+        store.Changed += OnStoreChanged;
+        Refresh();
+    }
+
+    /// <summary>For the PC.</summary>
+    /// <param name="phone">Read at every refresh.</param>
+    public MedsViewModel(BoardStore store, Func<PhoneNews> phone, Action<Action> onUi, TimeProvider? time = null)
+    {
+        (_store, _phone, _onUi, _time) = (store, phone, onUi, time ?? TimeProvider.System);
         store.Changed += OnStoreChanged;
         Refresh();
     }
@@ -94,10 +132,12 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
         ButtonText = open == 0 ? "Meds" : $"Meds {open}";
         Today = MedText.Day(today, today);
 
-        var rows = TodayRows(meds, history, now, today);
+        var phone = _phone?.Invoke();
+        PhoneNote = phone?.Describe(now) ?? "";
+        var rows = TodayRows(meds, history, now, today, phone?.KnownUntil ?? DateTimeOffset.MaxValue);
         if (!rows.SequenceEqual(Doses)) Doses = rows;
         var scheduled = rows.FindAll(r => r.Key is not null);
-        int done = scheduled.Count(r => r.EntryId is not null && !r.IsMissed);
+        int done = scheduled.Count(r => r.EntryId is not null && !r.IsMissed && !r.IsUnsure);
         Summary = scheduled.Count == 0 ? "" : $"{done} of {scheduled.Count} done";
 
         var needed = meds.Where(m => m.AsNeeded && m.State == MedState.Active && !(m.Start > today) && !MedSchedule.IsPast(m, today))
@@ -107,8 +147,9 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
 
         var all = MedRows(meds, history, now, today);
         if (!all.SequenceEqual(Meds)) Meds = all;
-        EmptyText = meds.Count == 0 ? "No medication yet. Add one with +." : rows.Count == 0 ? "Nothing planned today." : "";
+        EmptyText = meds.Count == 0 ? $"No medication yet. Add one with {(_phone is null ? "+" : "Add medication")}." : rows.Count == 0 ? "Nothing planned today." : "";
 
+        if (_reminders is null || _settings is null || _system is null) return;
         bool reminding = _reminders.IsOn;
         bool scheduledMeds = meds.Exists(m => m is { AsNeeded: false, State: MedState.Active } && !MedSchedule.IsPast(m, today));
         NeedsChoice = _settings.MedReminders is null && meds.Count > 0;
@@ -128,7 +169,7 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
         finally { _loading = false; }
     }
 
-    private List<DoseRow> TodayRows(List<MedRecord> meds, List<DoseRecord> history, DateTimeOffset now, DateOnly today)
+    private List<DoseRow> TodayRows(List<MedRecord> meds, List<DoseRecord> history, DateTimeOffset now, DateOnly today, DateTimeOffset knownUntil)
     {
         var rows = new List<(DateTimeOffset At, DoseRow Row)>();
         var byId = meds.ToDictionary(m => m.Id);
@@ -138,10 +179,12 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
         foreach (var entry in entries)
         {
             var med = byId.GetValueOrDefault(entry.MedId);
+            bool unsure = MedSchedule.IsUnsure(entry, med, knownUntil, Zone);
             var at = entry.Due is { } due ? MedSchedule.Instant(entry.Day, due, Zone) : entry.At ?? now;
             rows.Add((at, new(entry.Due is { } t ? new DoseKey(entry.MedId, entry.Day, t) : null, entry.Id, MedText.Time(at), entry.Name,
-                MedText.Dose(entry.Amount, entry.Unit, entry.Strength), "", MedText.State(entry), false, false,
-                entry.State == DoseState.Missed, med?.Color ?? 0, med?.Shape ?? MedShape.Other)));
+                MedText.Dose(entry.Amount, entry.Unit, entry.Strength), "",
+                unsure ? PhoneNews.NoAnswer : MedText.State(entry), false, false,
+                entry.State == DoseState.Missed && !unsure, med?.Color ?? 0, med?.Shape ?? MedShape.Other, unsure)));
         }
 
         // A removed entry of a closed dose stays away
@@ -149,11 +192,11 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
         foreach (var dose in meds.SelectMany(m => MedSchedule.Doses(m, today.AddDays(-1), today, Zone)))
         {
             if (known.Contains(dose.Key.RecordId) || (dose.Day < today && dose.Closes <= now)) continue;
-            bool isOpen = dose.Due <= now && now < dose.Closes, missed = dose.Closes <= now;
+            bool isOpen = dose.Due <= now && now < dose.Closes, over = dose.Closes <= now, unsure = over && dose.Closes > knownUntil;
             rows.Add((dose.Due, new(dose.Key, null, MedText.Time(dose.Due), dose.Med.Name,
-                MedText.Dose(dose.Time.Amount, dose.Med.Unit, dose.Med.Strength), missed ? "" : dose.Med.Instructions,
-                missed ? "Missed" : isOpen || dose.Time.Until is not null ? $"until {MedText.Time(dose.Closes)}" : "",
-                isOpen, !isOpen && !missed, missed, dose.Med.Color, dose.Med.Shape)));
+                MedText.Dose(dose.Time.Amount, dose.Med.Unit, dose.Med.Strength), over ? "" : dose.Med.Instructions,
+                unsure ? PhoneNews.NoAnswer : over ? "Missed" : isOpen || dose.Time.Until is not null ? $"until {MedText.Time(dose.Closes)}" : "",
+                isOpen, !isOpen && !over, over && !unsure, dose.Med.Color, dose.Med.Shape, unsure)));
         }
         return rows.OrderBy(r => r.At).ThenBy(r => r.Row.Name, StringComparer.OrdinalIgnoreCase).Select(r => r.Row).ToList();
     }
@@ -202,7 +245,7 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The person looked at today's list, so the "Missed" notification has done its work.</summary>
-    public void Seen() => _reminders.MissedSeen();
+    public void Seen() => _reminders?.MissedSeen();
 
     // ---- Answers ------------------------------------------------------------
 
@@ -255,19 +298,20 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
     /// <summary>Call after a medication was added. The phone that adds the first one reminds; others ask.</summary>
     public async Task AddedAsync()
     {
-        if (_settings.MedReminders is null && _store.Medication().Meds.Count == 1) await SetRemindersAsync(true);
-        else if (_reminders.IsOn && _system.Problem == MedProblem.Notifications) await _system.AskAsync();
+        if (_settings is { MedReminders: null } && _store.Medication().Meds.Count == 1) await SetRemindersAsync(true);
+        else if (_reminders is { IsOn: true } && _system is { Problem: MedProblem.Notifications }) await _system.AskAsync();
         Refresh();
     }
 
     public async Task SetRemindersAsync(bool on)
     {
+        if (_reminders is null || _system is null) return;
         _reminders.SetOn(on);
         if (on && _system.Problem == MedProblem.Notifications) await _system.AskAsync();
         Refresh();
     }
 
-    public void FixProblem() => _system.Fix(_system.Problem);
+    public void FixProblem() => _system?.Fix(_system.Problem);
 
     partial void OnRemindersOnChanged(bool value)
     {
@@ -276,11 +320,11 @@ public sealed partial class MedsViewModel : ObservableObject, IDisposable
 
     partial void OnRefillTimeChanged(TimeSpan? value)
     {
-        if (_loading || value is not { } time) return;
+        if (_loading || _settings is null || value is not { } time) return;
         _settings.RefillTime = DailySchedule.ToText(time);
         try { _settings.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        _reminders.Run();
+        _reminders?.Run();
     }
 
     public void Dispose()

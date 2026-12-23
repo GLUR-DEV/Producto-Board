@@ -4,7 +4,8 @@ using System.Text.Json;
 
 namespace TaskBoard.Server;
 
-public sealed record Device(string Name, string TokenHash, DateTimeOffset Created, DateTimeOffset LastSeen);
+/// <param name="LastSync">When it last brought its changes. Null for one that has not since version 1.3.1.</param>
+public sealed record Device(string Name, string TokenHash, DateTimeOffset Created, DateTimeOffset LastSeen, DateTimeOffset? LastSync = null);
 
 /// <summary>Pairing codes and paired phones. Only token hashes are stored.</summary>
 public sealed class Pairing
@@ -99,6 +100,20 @@ public sealed class Pairing
             try { Save(); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             return _devices[i];
+        }
+    }
+
+    /// <summary>Notes that the changes of this phone have been merged.</summary>
+    public void Synced(string tokenHash)
+    {
+        lock (_gate)
+        {
+            int i = _devices.FindIndex(d => d.TokenHash == tokenHash);
+            if (i < 0) return;
+            _devices[i] = _devices[i] with { LastSync = _time.GetUtcNow() };
+            // The sync itself succeeded, so this must not refuse it
+            try { Save(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 
