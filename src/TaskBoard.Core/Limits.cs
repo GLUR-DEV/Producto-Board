@@ -6,6 +6,7 @@ public static class Limits
 
     /// <summary>Steps is checked when one is added. A merge may go over it, so that no device loses a step.</summary>
     public const int Steps = 50, StepText = 200, Prompt = 10_000;
+    public const int Folder = 260, Phrases = 20, PhraseName = 30, PhraseText = 500;
 
     public static string Cut(string? text, int max)
     {
@@ -15,6 +16,14 @@ public static class Limits
         return text[..(char.IsHighSurrogate(text[max - 1]) ? max - 1 : max)];
     }
 
+    public static void Apply(PhraseRecord phrase)
+    {
+        static string Line(string? text, int max) => Cut((text ?? "").ReplaceLineEndings(" ").Trim(), max).Trim();
+        phrase.Name = phrase.Removed ? "" : Line(phrase.Name, PhraseName);
+        phrase.Text = phrase.Removed ? "" : Line(phrase.Text, PhraseText);
+        phrase.Stamp ??= "";
+    }
+
     public static void Apply(CardRecord card)
     {
         bool gone = card.Deleted is not null;
@@ -22,6 +31,7 @@ public static class Limits
         card.Description = gone ? "" : card.Description ?? "";
         card.Category = gone ? "" : Cut(card.Category, Category);
         card.GitHub = gone ? "" : Cut(card.GitHub, GitHub);
+        card.Folder = gone ? "" : Cut(card.Folder, Folder);
         card.Stamps ??= new();
         // A null stamp counts as a missing one
         foreach (var key in card.Stamps.Where(s => s.Value is null).Select(s => s.Key).ToList())

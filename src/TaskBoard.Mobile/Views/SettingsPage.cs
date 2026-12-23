@@ -4,18 +4,19 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
 
-/// <summary>The Settings screen: pairing, background sync, the daily schedule, categories and the Tailscale help.</summary>
+/// <summary>The Settings screen: pairing, background sync, the daily schedule, saved phrases, categories and the Tailscale help.</summary>
 public sealed class SettingsPage : ContentPage
 {
     private const string Help = HelpText.Tailscale;
 
     private readonly PairingViewModel _pairing;
     private readonly DailyTasksPage _dailyTasks;
+    private readonly PhrasesPage _phrases;
 
     public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, BackgroundSyncViewModel background,
-        ScheduleViewModel schedule, CategoriesViewModel categories, DailyTasksPage dailyTasks)
+        ScheduleViewModel schedule, CategoriesViewModel categories, DailyTasksPage dailyTasks, PhrasesPage phrases)
     {
-        (_pairing, _dailyTasks) = (pairing, dailyTasks);
+        (_pairing, _dailyTasks, _phrases) = (pairing, dailyTasks, phrases);
         Title = "Settings";
         BindingContext = viewModel;
         BackgroundColor = Palette.Window;
@@ -59,6 +60,7 @@ public sealed class SettingsPage : ContentPage
                     pairingBox,
                     BackgroundBox(background),
                     ScheduleBox(schedule),
+                    PhrasesBox(),
                     CategoriesBox(categories),
                     new Label { Text = "Help with Tailscale", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold },
                     new Label { Text = Help, TextColor = Palette.TextMuted }
@@ -156,6 +158,23 @@ public sealed class SettingsPage : ContentPage
                     .Bind(Label.TextProperty, nameof(ScheduleViewModel.Error))
                     .Bind(IsVisibleProperty, nameof(ScheduleViewModel.HasError)),
                 new Label { TextColor = Palette.TextMuted }.Bind(Label.TextProperty, nameof(ScheduleViewModel.Message))
+            }
+        };
+    }
+
+    private View PhrasesBox()
+    {
+        var change = new Button { Text = "Change saved phrases", BackgroundColor = Palette.Column, TextColor = Palette.Text };
+        change.Clicked += async (_, _) =>
+        {
+            if (!Navigation.NavigationStack.Contains(_phrases)) await Navigation.PushAsync(_phrases);
+        };
+        return new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                new Label { Text = "Prompts", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold }, change
             }
         };
     }

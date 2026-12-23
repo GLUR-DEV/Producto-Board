@@ -15,6 +15,8 @@ public sealed class CardRecord
     public string Category { get; set; } = "";
     public List<Resource> Resources { get; set; } = new();
     public string GitHub { get; set; } = "";
+    /// <summary>The folder on the PC in which this card's prompts are run. Empty until it is known.</summary>
+    public string Folder { get; set; } = "";
     public List<StepRecord> Steps { get; set; } = new();
     public DateOnly DueDate { get; set; }
     public bool IsSameDay { get; set; }
@@ -27,7 +29,7 @@ public sealed class CardRecord
     public long? Seq { get; set; }
 
     public static readonly string[] Groups =
-        { "title", "description", "category", "resources", "gitHub", "due", "priority", "status" };
+        { "title", "description", "category", "resources", "gitHub", "due", "priority", "status", "folder" };
 
     /// <summary>Every stamp the card holds, for keeping the clock ahead of them.</summary>
     internal IEnumerable<string?> AllStamps() =>
@@ -52,14 +54,15 @@ public sealed class Stamped<T>
 
 public sealed class BoardDocument
 {
-    /// <summary>5 added steps. An older app refuses the file, because it would drop them.</summary>
-    public const int CurrentVersion = 5;
+    /// <summary>5 added steps, 6 added folders, phrases and running prompts. An older app refuses the file, because it would drop them.</summary>
+    public const int CurrentVersion = 6;
 
     public int Version { get; set; } = CurrentVersion;
     public string DeviceId { get; set; } = "";
     public List<CardRecord> Cards { get; set; } = new();
     public List<CardRecord> DailyTasks { get; set; } = new();
     public List<CategoryRecord> Categories { get; set; } = new();
+    public List<PhraseRecord> Phrases { get; set; } = new();
     public Stamped<List<DayOfWeek>> DailyDays { get; set; } = new();
     public Stamped<string> DailyTime { get; set; } = new();
 }

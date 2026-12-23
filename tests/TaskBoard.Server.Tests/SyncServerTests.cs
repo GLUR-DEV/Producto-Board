@@ -55,7 +55,7 @@ public class SyncServerTests
     public Task RefusesBadRequests() => Run(async (client, store, pairing, log) =>
     {
         await SignIn(client, pairing);
-        Assert.Equal(HttpStatusCode.UpgradeRequired, (await Sync(client, protocol: 1)).StatusCode);
+        Assert.Equal(HttpStatusCode.UpgradeRequired, (await Sync(client, protocol: 2)).StatusCode);
         var huge = await Sync(client, "{\"x\":\"" + new string('a', 6 << 20) + "\"}");
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
 

@@ -149,6 +149,7 @@ public sealed class CardViewPage : ContentPage
         }
         string repo = _card.Card.GitHub.Trim();
         if (repo.Length > 0) _links.Add(Link(repo, GitHubRepo.IsValid(repo) ? GitHubRepo.ToUrl(repo) : null));
+        if (_card.Card.Folder.Length > 0) _links.Add(Link($"Project folder: {_card.Card.Folder}", null));
         _links.IsVisible = _links.Count > 0;
     }
 
@@ -206,6 +207,7 @@ public sealed class CardViewPage : ContentPage
             .Bind(Label.TextDecorationsProperty, nameof(StepRow.Done),
                 convert: (bool done) => done ? TextDecorations.Strikethrough : TextDecorations.None);
         var prompt = CardEditorPage.SmallButton("Prompt", Palette.Column)
+            .Bind(Button.TextProperty, nameof(StepRow.IsQueued), convert: (bool queued) => queued ? "Queued" : "Prompt")
             .Bind(IsVisibleProperty, nameof(StepRow.HasPrompt))
             .Bind(BackgroundColorProperty, nameof(StepRow.IsExpanded), convert: (bool open) => open ? Palette.Accent : Palette.Column);
         prompt.VerticalOptions = LayoutOptions.Start;
@@ -224,6 +226,10 @@ public sealed class CardViewPage : ContentPage
 
         var copy = CardEditorPage.SmallButton("Copy", Palette.Accent);
         var edit = CardEditorPage.SmallButton("Edit", Palette.Column);
+        // Not on a daily task: its prompts are run on the copies in TODO
+        var run = CardEditorPage.SmallButton("Run on PC", Palette.Column)
+            .Bind(Button.TextProperty, nameof(StepRow.IsQueued), convert: (bool queued) => queued ? "Queued - cancel" : "Run on PC")
+            .Bind(IsVisibleProperty, nameof(StepRow.CanTick));
         var opened = new Border
         {
             BackgroundColor = Palette.Field, Stroke = Palette.CardBorder, StrokeThickness = 1, Padding = 12,
@@ -234,7 +240,10 @@ public sealed class CardViewPage : ContentPage
                 Children =
                 {
                     new Label { FontSize = 14, TextColor = Palette.Text }.Bind(Label.TextProperty, nameof(StepRow.Prompt)),
-                    new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.End, Children = { copy, edit } }
+                    new Label { FontSize = 12, TextColor = Palette.TextMuted }
+                        .Bind(Label.TextProperty, nameof(StepRow.LastRunText))
+                        .Bind(IsVisibleProperty, nameof(StepRow.HasLastRun)),
+                    new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.End, Children = { copy, edit, run } }
                 }
             }
         }.Bind(IsVisibleProperty, nameof(StepRow.ShowPrompt));
@@ -249,6 +258,11 @@ public sealed class CardViewPage : ContentPage
         prompt.Clicked += async (_, _) => await With(step => { step.IsExpanded = !step.IsExpanded; return Task.CompletedTask; });
         more.Clicked += async (_, _) => await With(step => OverAsync(() => ActionsAsync(step)));
         edit.Clicked += async (_, _) => await With(step => OverAsync(() => EditStepAsync(step)));
+        run.Clicked += async (_, _) => await With(step =>
+        {
+            _card.SetQueued(step.Id, !step.IsQueued);
+            return Task.CompletedTask;
+        });
         copy.Clicked += async (_, _) => await With(async step =>
         {
             await Clipboard.Default.SetTextAsync(step.Prompt);
@@ -279,8 +293,11 @@ public sealed class CardViewPage : ContentPage
         if (at < _card.Steps.Count - 1) actions.Add(Down);
         switch (await DisplayActionSheetAsync(step.Text, "Cancel", Remove, [.. actions]))
         {
-            case EditStep or AddPrompt:
+            case EditStep:
                 await EditStepAsync(step);
+                break;
+            case AddPrompt:
+                await EditStepAsync(step, addPrompt: true);
                 break;
             case Up:
                 _card.MoveStep(step.Id, up: true);
@@ -294,9 +311,9 @@ public sealed class CardViewPage : ContentPage
         }
     }
 
-    private async Task EditStepAsync(StepRow step)
+    private async Task EditStepAsync(StepRow step, bool addPrompt = false)
     {
-        if (_card.CreateStepEditor(step.Id) is { } editor) await StepEditorPage.ShowAsync(Navigation, editor);
+        if (_card.CreateStepEditor(step.Id, addPrompt) is { } editor) await StepEditorPage.ShowAsync(Navigation, editor);
     }
 
     protected override bool OnBackButtonPressed()

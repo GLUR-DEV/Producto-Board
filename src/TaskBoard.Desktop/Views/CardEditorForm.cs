@@ -19,6 +19,8 @@ internal sealed class CardEditorForm : Form
     private readonly ContextMenuStrip _browseMenu = new();
     private TextBox? _browseTarget;
     private readonly TextBox _gitHub = new();
+    private readonly TextBox _folder = new();
+    private string _suggestedFolder = "";
     private readonly DateTimePicker _due = new();
     private readonly DarkCheckBox _sameDay = new();
     private readonly ComboBox _priority = new();
@@ -30,7 +32,8 @@ internal sealed class CardEditorForm : Form
     /// <param name="existing">The card to edit, or null for a new one.</param>
     /// <param name="categories">Categories offered in the drop-down.</param>
     /// <param name="dailyTask">True when editing the daily task list: the due choice is fixed to "Due today".</param>
-    public CardEditorForm(TaskItem? existing, IEnumerable<string> categories, bool dailyTask = false)
+    /// <param name="folderFor">The project folder to suggest for a new card in a category.</param>
+    public CardEditorForm(TaskItem? existing, IEnumerable<string> categories, Func<string, string> folderFor, bool dailyTask = false)
     {
         _existing = existing;
         string kind = dailyTask ? "daily task" : "card";
@@ -100,6 +103,27 @@ internal sealed class CardEditorForm : Form
         _gitHub.PlaceholderText = "owner/repo";
         _gitHub.Text = existing?.GitHub ?? "";
         _gitHub.TextChanged += (_, _) => _error.Text = "";
+
+        // Project folder: where prompts are run. A new card takes over that of its category until another is typed.
+        StyleText(_folder);
+        _folder.MaxLength = Core.Limits.Folder;
+        _folder.PlaceholderText = "C:\\Code\\project";
+        _folder.Text = existing?.Folder ?? "";
+        _folder.Margin = new Padding(0, 0, Dp(6), 0);
+        _folder.TextChanged += (_, _) => _error.Text = "";
+        if (existing is null)
+            _category.TextChanged += (_, _) =>
+            {
+                if (_folder.Text.Trim() == _suggestedFolder) _folder.Text = _suggestedFolder = folderFor(_category.Text);
+            };
+        var browseFolder = new RoundedButton { Text = "Browse", Width = Dp(58), Height = Dp(24), Anchor = AnchorStyles.None, Margin = Padding.Empty };
+        browseFolder.Click += (_, _) => { _browseTarget = _folder; BrowseFolder(); };
+        var folderRow = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Height = Dp(26), Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, Dp(8)) };
+        folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        folderRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dp(58)));
+        folderRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        folderRow.Controls.Add(_folder, 0, 0);
+        folderRow.Controls.Add(browseFolder, 1, 0);
 
         _due.Format = DateTimePickerFormat.Custom;
         _due.CustomFormat = "dd MMM yyyy";
@@ -181,8 +205,8 @@ internal sealed class CardEditorForm : Form
         pair.Controls.Add(_due, 0, 1);
         pair.Controls.Add(_priority, 1, 1);
 
-        // Layout: Title, Category, Description, Resources, GitHub, Due date + Priority, same day, error, buttons
-        const int rows = 14;
+        // Layout: Title, Category, Description, Resources, GitHub, Project folder, Due date + Priority, same day, error, buttons
+        const int rows = 16;
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -212,14 +236,16 @@ internal sealed class CardEditorForm : Form
         root.Controls.Add(_links, 0, 7);
         root.Controls.Add(MakeLabel("GitHub (optional)", new Padding(0, 0, 0, Dp(4))), 0, 8);
         root.Controls.Add(_gitHub, 0, 9);
-        root.Controls.Add(pair, 0, 10);
-        root.Controls.Add(_sameDay, 0, 11);
-        root.Controls.Add(_error, 0, 12);
-        root.Controls.Add(buttons, 0, 13);
+        root.Controls.Add(MakeLabel("Project folder (optional): where this card's prompts are run", new Padding(0, 0, 0, Dp(4))), 0, 10);
+        root.Controls.Add(folderRow, 0, 11);
+        root.Controls.Add(pair, 0, 12);
+        root.Controls.Add(_sameDay, 0, 13);
+        root.Controls.Add(_error, 0, 14);
+        root.Controls.Add(buttons, 0, 15);
         Controls.Add(root);
 
         // Room for the fields above plus one line per resource link (the form grows and shrinks with them).
-        ClientSize = new Size(Dp(520), Dp(565) + (_rows.Count - 1) * LinkRowHeight);
+        ClientSize = new Size(Dp(520), Dp(622) + (_rows.Count - 1) * LinkRowHeight);
 
         AcceptButton = _save;
         CancelButton = _cancel;
@@ -233,6 +259,7 @@ internal sealed class CardEditorForm : Form
     public IReadOnlyList<ResourceLink> CardResources => _resources;
 
     public string CardGitHub => _gitHub.Text.Trim();
+    public string CardFolder => ResourceOpener.Clean(_folder.Text);
 
     /// <summary>True when the card is a "same day / daily" card instead of one with a chosen due date.</summary>
     public bool CardIsSameDay => _sameDay.Checked;
@@ -463,6 +490,13 @@ internal sealed class CardEditorForm : Form
         {
             _error.Text = "GitHub must look like owner/repo (for example dotnet/winforms).";
             _gitHub.Focus();
+            return;
+        }
+
+        if (CardFolder.Length > 0 && !Core.ProjectFolder.IsValid(CardFolder))
+        {
+            _error.Text = Core.ProjectFolder.Invalid;
+            _folder.Focus();
             return;
         }
 

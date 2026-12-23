@@ -29,8 +29,8 @@ public sealed class SyncState
 
 public sealed class SyncClient
 {
-    /// <summary>2 added steps. A phone and PC that differ do not sync, because the older one would drop them.</summary>
-    public const int Protocol = 2;
+    /// <summary>2 added steps, 3 added folders, phrases and running prompts. A phone and PC that differ do not sync, because the older one would drop them.</summary>
+    public const int Protocol = 3;
     private readonly BoardStore _store;
     private readonly ISyncTransport _transport;
     private readonly ITokenStore _tokens;
@@ -84,7 +84,7 @@ public sealed class SyncClient
             {
                 var changes = _store.GetChangesSince(_state.LastPushedSeq);
                 long pushed = changes.Cards.Concat(changes.DailyTasks).Select(c => c.Seq)
-                    .Concat(changes.Categories.Select(c => c.Seq))
+                    .Concat(changes.Categories.Select(c => c.Seq)).Concat(changes.Phrases.Select(p => p.Seq))
                     .Append(changes.DailyDays.Seq).Append(changes.DailyTime.Seq)
                     .Append(_state.LastPushedSeq).Max() ?? 0;
 
@@ -202,7 +202,7 @@ public sealed class SyncClient
         node.Remove("deviceId");
         node.Remove("version");
         // Sequence numbers are local only
-        foreach (var list in new[] { "cards", "dailyTasks", "categories" })
+        foreach (var list in new[] { "cards", "dailyTasks", "categories", "phrases" })
             foreach (var item in node[list]!.AsArray()) item!.AsObject().Remove("seq");
         node["dailyDays"]!.AsObject().Remove("seq");
         node["dailyTime"]!.AsObject().Remove("seq");

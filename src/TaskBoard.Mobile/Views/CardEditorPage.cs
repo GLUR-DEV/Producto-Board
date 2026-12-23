@@ -93,7 +93,7 @@ public sealed class CardEditorPage : ContentPage
         {
             TextColor = Palette.Text, BackgroundColor = Palette.Column, Margin = new Thickness(0, 10, 0, 0)
         }.Bind(Button.TextProperty, nameof(CardEditorViewModel.ShowMore),
-                convert: (bool open) => open ? "Hide resources and GitHub" : "Resources and GitHub")
+                convert: (bool open) => open ? "Hide resources, GitHub and folder" : "Resources, GitHub and folder")
             .Bind(Button.CommandProperty, nameof(CardEditorViewModel.ToggleMoreCommand));
         form.Add(more);
         form.Add(MoreSection().Bind(IsVisibleProperty, nameof(CardEditorViewModel.ShowMore)));
@@ -173,7 +173,12 @@ public sealed class CardEditorPage : ContentPage
         return new VerticalStackLayout
         {
             Spacing = 6,
-            Children = { Caption("Resources (up to 5)"), rows, add, Caption("GitHub (optional)"), gitHub }
+            Children =
+            {
+                Caption("Resources (up to 5)"), rows, add, Caption("GitHub (optional)"), gitHub,
+                Caption("Project folder on the PC (optional)"),
+                Field(nameof(CardEditorViewModel.Folder), "C:\\Code\\project", Limits.Folder, Keyboard.Url)
+            }
         };
     }
 

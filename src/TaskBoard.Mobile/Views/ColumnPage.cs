@@ -163,7 +163,7 @@ public sealed class ColumnPage : ContentPage
             .Bind(IsVisibleProperty, nameof(CardDisplay.HasDescription));
 
         var steps = new Label { FontSize = 12, TextColor = Palette.TextMuted }
-            .Bind(Label.TextProperty, nameof(CardDisplay.StepsText))
+            .Bind(Label.TextProperty, nameof(CardDisplay.StepsLine))
             .Bind(IsVisibleProperty, nameof(CardDisplay.HasSteps));
 
         var pillLabel = new Label { FontSize = 11 }

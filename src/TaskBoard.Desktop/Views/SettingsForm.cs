@@ -17,11 +17,13 @@ internal sealed class SettingsForm : Form
     private readonly DateTimePicker _time = new();
     private readonly Label _error = new();
     private readonly RoundedButton _changeDaily = new();
+    private readonly RoundedButton _phrases = new();
     private readonly RoundedButton _save = new();
     private readonly RoundedButton _cancel = new();
     private bool _updating;   // true while the code (not the user) changes the drop-down or the day boxes
 
-    public SettingsForm(bool runOnStartup, bool minimizeToTray, IReadOnlyCollection<DayOfWeek> dailyDays, TimeSpan dailyTime)
+    public SettingsForm(bool runOnStartup, bool minimizeToTray, IReadOnlyCollection<DayOfWeek> dailyDays, TimeSpan dailyTime,
+        Action<Form> showPhrases)
     {
         Text = "Settings";
         AutoScaleMode = AutoScaleMode.None;
@@ -32,7 +34,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Theme.Window;
         ForeColor = Theme.Text;
-        ClientSize = new Size(Dp(460), Dp(430));
+        ClientSize = new Size(Dp(460), Dp(500));
 
         _startup.Checked = runOnStartup;
         _startup.Anchor = AnchorStyles.Left | AnchorStyles.Right;
@@ -145,6 +147,16 @@ internal sealed class SettingsForm : Form
         _changeDaily.Margin = new Padding(0, 0, 0, Dp(6));
         _changeDaily.Click += (_, _) => Confirm(openDailyTasks: true);
 
+        var phrasesHeading = new Label
+        {
+            Text = "Prompts", AutoSize = true, Font = Theme.Header, ForeColor = Theme.Text, Margin = new Padding(0, Dp(10), 0, Dp(6))
+        };
+        _phrases.Text = "Saved phrases...";
+        _phrases.Width = Dp(160);
+        _phrases.Height = Dp(30);
+        _phrases.Margin = new Padding(0, 0, 0, Dp(6));
+        _phrases.Click += (_, _) => showPhrases(this);
+
         _error.AutoSize = true;
         _error.ForeColor = Theme.Error;
         _error.Margin = Padding.Empty;
@@ -171,7 +183,7 @@ internal sealed class SettingsForm : Form
         buttons.Controls.Add(_save);
         buttons.Controls.Add(_cancel);
 
-        const int rows = 10;
+        const int rows = 12;
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -191,8 +203,10 @@ internal sealed class SettingsForm : Form
         root.Controls.Add(frequencyRow, 0, 5);
         root.Controls.Add(dayRow, 0, 6);
         root.Controls.Add(_changeDaily, 0, 7);
-        root.Controls.Add(_error, 0, 8);
-        root.Controls.Add(buttons, 0, 9);
+        root.Controls.Add(phrasesHeading, 0, 8);
+        root.Controls.Add(_phrases, 0, 9);
+        root.Controls.Add(_error, 0, 10);
+        root.Controls.Add(buttons, 0, 11);
         Controls.Add(root);
 
         AcceptButton = _save;

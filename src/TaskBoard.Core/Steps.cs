@@ -14,14 +14,21 @@ public sealed class StepRecord
 
     /// <summary>Position in the card, smallest first. Fractions let a step move without touching the others.</summary>
     public double Order { get; set; }
+
+    /// <summary>When the prompt was last opened in Claude Code on the PC. Whether it was then sent is not known.</summary>
+    public DateTimeOffset? LastRun { get; set; }
+
+    /// <summary>A phone asked the PC to run the prompt, and the PC has not run or dismissed it yet.</summary>
+    public bool Queued { get; set; }
     public Dictionary<string, string> Stamps { get; set; } = new();
     public string? Deleted { get; set; }
 
-    public static readonly string[] Groups = { "text", "done", "prompt", "order" };
+    public static readonly string[] Groups = { "text", "done", "prompt", "order", "run", "queue" };
 
     public StepRecord Clone() => new()
     {
-        Id = Id, Text = Text, Done = Done, Prompt = Prompt, Order = Order, Stamps = new(Stamps), Deleted = Deleted
+        Id = Id, Text = Text, Done = Done, Prompt = Prompt, Order = Order, LastRun = LastRun, Queued = Queued,
+        Stamps = new(Stamps), Deleted = Deleted
     };
 }
 
@@ -40,6 +47,12 @@ public static class Steps
         string count = daily ? $"{steps.Count}" : $"{steps.Count(s => s.Done)}/{steps.Count}";
         return $"{count} {(steps.Count == 1 ? "step" : "steps")}";
     }
+
+    public static bool AnyQueued(CardRecord card) => card.Steps.Exists(s => s.Deleted is null && s.Queued);
+
+    /// <summary>The line on a card in a list: its progress, and whether a prompt waits for the PC.</summary>
+    public static string Summary(CardRecord card, bool daily = false) =>
+        Progress(card, daily) + (AnyQueued(card) ? "  |  Queued" : "");
 
     internal static string OrderText(double order) => order.ToString("R", CultureInfo.InvariantCulture);
 }

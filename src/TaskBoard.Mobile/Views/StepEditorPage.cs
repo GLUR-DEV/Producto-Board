@@ -60,16 +60,65 @@ public sealed class StepEditorPage : ContentPage
         // Fills the rest of the page and scrolls by itself, so a long prompt stays above the keyboard
         var prompt = new Editor
         {
-            MaxLength = Limits.Prompt, TextColor = Palette.Text, BackgroundColor = Palette.Field, Margin = new Thickness(16, 0, 16, 16)
+            MaxLength = Limits.Prompt, TextColor = Palette.Text, BackgroundColor = Palette.Field, Margin = new Thickness(16, 0)
         }.Bind(Editor.TextProperty, nameof(StepEditorViewModel.Prompt), BindingMode.TwoWay)
             .SemanticDescription("Prompt");
 
-        var page = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
+        var page = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
         page.Add(header, 0, 0);
         page.Add(fields, 0, 1);
         page.Add(prompt, 0, 2);
+        page.Add(PhrasesView(), 0, 3);
         Content = page;
         SafeAreaEdges = SafeAreaEdges.All;
+    }
+
+    private View PhrasesView()
+    {
+        var ticks = new VerticalStackLayout();
+        BindableLayout.SetItemsSource(ticks, _step.Phrases);
+        BindableLayout.SetItemTemplate(ticks, new DataTemplate(() =>
+        {
+            // A label, not a CheckBox, because that one also reports the changes that come from typing in the prompt
+            var box = new Label { FontSize = 22, WidthRequest = 34, TextColor = Palette.Accent, VerticalOptions = LayoutOptions.Center }
+                .Bind(Label.TextProperty, nameof(PhraseTick.IsOn), convert: (bool on) => on ? "\u2611" : "\u2610")
+                .Bind(SemanticProperties.DescriptionProperty, nameof(PhraseTick.IsOn), convert: (bool on) => on ? "On" : "Off");
+            var row = new HorizontalStackLayout
+            {
+                HeightRequest = 40,
+                Children =
+                {
+                    box, new Label { TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center }.Bind(Label.TextProperty, nameof(PhraseTick.Name))
+                }
+            };
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += (_, _) =>
+            {
+                if (row.BindingContext is PhraseTick phrase) _step.SetPhrase(phrase, !phrase.IsOn);
+            };
+            row.GestureRecognizers.Add(tap);
+            return row;
+        }));
+
+        var save = CardEditorPage.SmallButton("Save new phrase", Palette.Column)
+            .Bind(IsVisibleProperty, nameof(StepEditorViewModel.CanSavePhrase));
+        save.Clicked += async (_, _) =>
+        {
+            if (_asking) return;
+            _asking = true;
+            try { await PhraseEditorPage.ShowAsync(Navigation, _step.CreatePhraseEditor()); }
+            finally { _asking = false; }
+            _step.ReloadPhrases();
+        };
+        var heading = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+        heading.Add(new Label { Text = "Phrases to add at the end", TextColor = Palette.TextMuted, FontSize = 13, VerticalOptions = LayoutOptions.Center }, 0);
+        heading.Add(save, 1);
+        return new VerticalStackLayout
+        {
+            Padding = new Thickness(16, 8, 16, 12), Spacing = 4,
+            // About three and a half rows, so it is seen that there are more
+            Children = { heading, new ScrollView { Content = ticks, MaximumHeightRequest = 140 } }
+        };
     }
 
     private async Task SaveAsync()

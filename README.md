@@ -2,13 +2,14 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.2.0
+Current version: 1.2.2
 
 ## Features
 
 ### Both apps
-- Create, edit, and delete cards with a title, category, description, priority, due date, up to 5 resource links, and a GitHub repository (`owner/repo`).
-- Break a card or daily task into up to 50 steps, each with an optional prompt to copy into another tool. Cards show their progress, such as "2/5 steps".
+- Create, edit, and delete cards with a title, category, description, priority, due date, up to 5 resource links, a GitHub repository (`owner/repo`), and a project folder on the PC where the card's prompts are run. A new card starts with the project folder of its category until you enter another.
+- Break a card or daily task into up to 50 steps, each with an optional prompt to copy into another tool or run in Claude Code on the PC. Cards show their progress, such as "2/5 steps", and "Queued" while a prompt waits for the PC.
+- Save up to 20 phrases to add to the end of prompts. There are four to start with, and they sync between the PC and the phone.
 - Open a card to view it and work on its steps: add, edit, reorder, and delete them, and tick them off. Step changes are saved at once. Ticking the last open step of a card that is not in DONE offers to move it there.
 - Cards sort themselves: TODO and DOING by priority, then due date, then title; DONE by most recently completed. The order is the same on the PC and the phone.
 - Moving a card to DONE sets the completed date; moving it out clears it.
@@ -21,15 +22,17 @@ Current version: 1.2.0
 - Import and export boards as JSON files.
 - Run on startup, and minimize to the system tray.
 - A built-in sync server that phones pair with.
+- Run a step's prompt in Claude Code, including prompts queued from the phone.
 
 ### Phone only
 - Swipe cards between columns, and undo a delete for 5 seconds.
+- Queue a step's prompt for the PC to run.
 - Pair by QR code, link, or typed code.
 - Works offline: changes are kept and synced when the PC can be reached.
 - Optional background sync, with notifications for new cards and sync problems.
 
 ## Requirements
-- **Desktop:** Windows and .NET 10.
+- **Desktop:** Windows and .NET 10. Running prompts also needs Claude Code.
 - **Phone:** Android 10 (API 29) or newer. Phones only, portrait only.
 - **Sync:** Tailscale on the PC and the phone, signed in to the same account.
 
@@ -44,24 +47,28 @@ Current version: 1.2.0
 ### Cards
 - **New card:** File > New card, Ctrl+N, or the add button in TODO. New cards go to TODO.
 - **View:** click a card to see its details and steps. The card's own fields are read-only there.
-- **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy and Edit buttons.
+- **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and Run buttons.
+- **Prompts:** Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
+- **Run a prompt:** Run opens the prompt in Claude Code in the card's project folder. A folder chosen when running is saved on the card, and the step shows when its prompt was last run.
+- **Queued prompts:** prompts queued on the phone are listed in a window on the PC, where you can run each one, dismiss it, or leave it for later. A queued step's button reads "Queued", and its "..." menu can remove it from the queue.
 - **Edit:** select a card and press F2, or right-click it and choose Edit card.
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
 - **Move:** drag a card to another column. Its place in the column is automatic.
-- **Open links:** click a resource link or the GitHub link on a card or in its view. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
+- **Open links:** click a resource link or the GitHub link on a card or in its view, or the project folder in its view. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
 
 ### Daily tasks
 Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.
 
-At the set time the PC removes the older copies and adds new ones to TODO, due that day. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked on the copies, not on the daily task itself. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
+At the set time the PC removes the older copies and adds new ones to TODO, due that day. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked and their prompts run on the copies, not on the daily task itself. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
 
 ### Import and export
 - **File > Import...** adds cards and daily tasks as copies, and can replace the daily schedule. You choose which parts to import.
 - **File > Export...** saves the board to a JSON file.
-- An older version of the app refuses to import a board file made with steps support.
+- An older version of the app refuses to import a board file made with support for project folders, saved phrases, and running prompts.
 
 ### Settings, tray, and closing
 - File > Settings also has "Run on startup" and "Minimize to tray when closed".
+- "Saved phrases..." in File > Settings adds, changes, and removes saved phrases, and sets which are on by default.
 - With the tray option on, closing the window hides the app in the tray. File > Exit always quits.
 - View > Status bar shows or hides the status bar. It is always shown when the app starts.
 - Help > About shows the version.
@@ -72,7 +79,9 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 - TODO, DOING, and DONE are tabs, each with its card count. Swipe from the tab bar or a screen edge, or tap a tab, to change column.
 - Swipe a card right to move it forward and left to move it back.
 - Tap a card to view it and its steps, or tap + to add one. Tap Edit in the view to change the card.
-- In the card view, type a step and tap Add. Tap a step to tick it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy and Edit buttons.
+- In the card view, type a step and tap Add. Tap a step to tick it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and "Run on PC" buttons, and when it was last run.
+- "Run on PC" queues the prompt for the PC, which gets it at the next sync. The step's button then reads "Queued"; tap "Queued - cancel" to take it back.
+- Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
 - Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
 - Tap a web or GitHub link in the card view, or use its Open button in the editor; you are asked whether to use the browser or stay in the app. File and folder paths can be seen and edited but not opened.
 - The status chip shows the sync state. Tap it for help or details when something is wrong. Pull down or tap Sync now to sync at once.
@@ -82,6 +91,7 @@ Open Settings from the board's toolbar. It has:
 - pairing, unpairing, and the phone's name
 - background sync and live sync
 - the daily schedule, and "Change daily tasks" to add, edit, and delete daily tasks
+- "Change saved phrases" to add, change, and remove saved phrases, and set which are on by default
 - categories, to add or remove (cards that use a removed category keep it)
 - help with Tailscale
 
@@ -110,7 +120,7 @@ The Sync window also lists paired phones, which you can revoke, and the last 50 
 
 **Good to know**
 - A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe them first. Unpairing keeps the board on the phone.
-- The PC and the phone must use the same sync protocol. A version with steps does not sync with one without them, so update both.
+- The PC and the phone must use the same sync protocol. A version with project folders, saved phrases, and running prompts does not sync with one without them, so update both.
 - Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins. Steps are merged one by one in the same way, so steps added or ticked on either side are kept.
 - The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
 - Replaced values and rejected records are logged on the PC in `sync-log.json` for 30 days.
@@ -172,7 +182,7 @@ The version for all projects is in `Directory.Build.props`. For each phone relea
 | Folder | Contents |
 |---|---|
 | `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, and the sync client |
-| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's logic for both apps, kept here so it can be tested without a phone |
+| `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's, step editor's, and saved phrases' logic for both apps, kept here so it can be tested without a phone |
 | `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
 | `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, notifications, link opening, and token storage |
 | `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |

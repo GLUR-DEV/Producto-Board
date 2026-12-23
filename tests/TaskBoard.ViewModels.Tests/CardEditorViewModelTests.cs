@@ -185,6 +185,26 @@ public class CardEditorViewModelTests
     }
 
     [Fact]
+    public void A_new_card_suggests_the_folder_of_its_category_until_one_is_typed()
+    {
+        var sample = Sample();
+        sample.Folder = @"C:\Code\work";
+        _store.AddCard(sample);
+        var vm = new CardEditorViewModel(_store, null, Today) { Title = "Card", Category = "work" };
+        Assert.Equal(@"C:\Code\work", vm.Folder);
+        vm.Category = "Other";
+        Assert.Equal("", vm.Folder);
+        vm.Folder = "not a folder";
+        vm.Category = "Work";
+        Assert.Equal("not a folder", vm.Folder);
+        Assert.Equal(SaveResult.Invalid, vm.Save());
+        Assert.Equal(ProjectFolder.Invalid, vm.Error);
+        vm.Folder = @"D:\mine";
+        Assert.Equal(SaveResult.Saved, vm.Save());
+        Assert.Contains(_store.Snapshot().Cards, c => c.Folder == @"D:\mine");
+    }
+
+    [Fact]
     public void Card_deleted_elsewhere_is_not_brought_back()
     {
         var vm = Edit(Sample());

@@ -78,6 +78,68 @@ public class CardPageViewModelTests
     }
 
     [Fact]
+    public void Add_prompt_starts_with_the_step_and_the_default_phrases()
+    {
+        using var vm = Open();
+        vm.AddStep("do it");
+        var id = vm.Steps[0].Id;
+        Assert.Equal("", vm.CreateStepEditor(id)!.Prompt); // plain Edit
+        var first = Phrases.Live(_store.Snapshot())[0];
+        _store.EditPhrase(first.Id, first.Name, first.Text, onByDefault: true);
+        var editor = vm.CreateStepEditor(id, addPrompt: true)!;
+        Assert.Equal($"do it\n\n{first.Text}", editor.Prompt);
+        Assert.True(editor.Phrases[0].IsOn);
+        Assert.False(editor.HasChanges);
+        Assert.Equal(SaveResult.Saved, editor.Save()); // unchanged still saves it
+        Assert.Equal($"do it\n\n{first.Text}", vm.Steps[0].Prompt);
+        Assert.Equal(vm.Steps[0].Prompt, vm.CreateStepEditor(id, addPrompt: true)!.Prompt);
+    }
+
+    [Fact]
+    public void Ticks_follow_the_prompt()
+    {
+        using var vm = Open();
+        vm.AddStep("a");
+        var editor = vm.CreateStepEditor(vm.Steps[0].Id, addPrompt: true)!;
+        var phrase = editor.Phrases[1];
+        editor.SetPhrase(phrase, true);
+        Assert.True(phrase.IsOn);
+        editor.Prompt += " Really.";
+        Assert.False(phrase.IsOn);
+        editor.Prompt = new string('x', Limits.Prompt);
+        editor.SetPhrase(phrase, true);
+        Assert.False(phrase.IsOn);
+        Assert.True(editor.HasError);
+    }
+
+    [Fact]
+    public void Shows_the_queue_and_the_last_run()
+    {
+        using var vm = Open();
+        vm.AddStep("a");
+        var row = vm.Steps[0];
+        _store.EditStep(vm.Id, row.Id, null, "p");
+        vm.SetQueued(row.Id, true);
+        Assert.True(row.IsQueued);
+        Assert.Equal("0/1 step  |  Queued", vm.Display.StepsLine);
+        _store.MarkStepRun(vm.Id, row.Id, new DateTimeOffset(new DateTime(2026, 12, 23, 18, 40, 0, DateTimeKind.Local)));
+        Assert.False(row.IsQueued);
+        Assert.Equal("Last run 23 Dec, 6:40 pm", row.LastRunText);
+    }
+
+    [Fact]
+    public void Phrase_editor_refuses_doubles()
+    {
+        using var phrases = new PhrasesViewModel(_store, a => a());
+        var editor = phrases.CreateEditor();
+        (editor.Name, editor.Text) = ("new", phrases.Items[0].Text);
+        Assert.Equal(SaveResult.Invalid, editor.Save());
+        editor.Text = "something new";
+        Assert.Equal(SaveResult.Saved, editor.Save());
+        Assert.Equal("something new", phrases.Items[^1].Text);
+    }
+
+    [Fact]
     public void Knows_when_the_card_has_gone()
     {
         using var vm = Open();

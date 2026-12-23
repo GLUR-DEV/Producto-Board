@@ -19,7 +19,7 @@ public class BoardSerializerTests
         var card = Assert.Single(Load(old, rejected).Cards);
         Assert.Single(rejected);
         Assert.Equal(new DateOnly(2026, 12, 28), card.DueDate);
-        Assert.Equal(8, card.Stamps.Count);
+        Assert.Equal(9, card.Stamps.Count);
 
         var again = Load(BoardSerializer.Serialize(new BoardDocument { Cards = { card } }), rejected);
         Assert.Equal(card.Resources, again.Cards[0].Resources);
@@ -27,5 +27,5 @@ public class BoardSerializerTests
 
     [Fact]
     public void RefusesNewerFiles() =>
-        Assert.Throws<InvalidDataException>(() => Load("{\"version\":6}", new()));
+        Assert.Throws<InvalidDataException>(() => Load("{\"version\":7}", new()));
 }

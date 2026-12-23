@@ -39,6 +39,10 @@ public static class BoardSerializer
         }
         if (forExport)
         {
+            var phrases = root["phrases"]!.AsArray();
+            foreach (var phrase in phrases.ToList())
+                if (phrase!["removed"]!.GetValue<bool>()) phrases.Remove(phrase);
+                else phrase.AsObject().Remove("seq");
             foreach (var category in root["categories"]!.AsArray()) category!.AsObject().Remove("seq");
             root["dailyDays"]!.AsObject().Remove("seq");
             root["dailyTime"]!.AsObject().Remove("seq");
@@ -46,7 +50,7 @@ public static class BoardSerializer
         return root.ToJsonString(Options);
     }
 
-    /// <summary>Reads versions 3 to 5. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
+    /// <summary>Reads versions 3 to 6. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
     /// <param name="classify">Version 3 resources have no kind, so the desktop supplies it.</param>
     public static BoardDocument Deserialize(string json, HybridClock clock,
         Func<string, ResourceKind> classify, List<string> rejected)
@@ -94,6 +98,12 @@ public static class BoardSerializer
         document.Version = BoardDocument.CurrentVersion;
         document.Cards = cards;
         document.DailyTasks = daily;
+        document.Phrases = (document.Phrases ?? new()).Where(p => p is not null).DistinctBy(p => p.Id).ToList();
+        foreach (var p in document.Phrases)
+        {
+            Limits.Apply(p);
+            clock.Observe(p.Stamp);
+        }
         foreach (var c in document.Categories)
         {
             c.Name = Limits.Cut(c.Name, Limits.Category);

@@ -24,6 +24,8 @@ public sealed partial class CardEditorViewModel : ObservableObject
     private readonly CardRecord? _before;
     private readonly DateOnly _today;
     private readonly string _initial;
+    private readonly BoardDocument _board;
+    private string _suggestedFolder = "";
 
     [ObservableProperty] private string _title = "";
     [ObservableProperty] private string _category = "";
@@ -32,6 +34,7 @@ public sealed partial class CardEditorViewModel : ObservableObject
     [ObservableProperty] private DateTime? _dueDate;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPickDate))] private bool _isSameDay;
     [ObservableProperty] private string _gitHub = "";
+    [ObservableProperty] private string _folder = "";
     [ObservableProperty] private bool _showMore;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] private string _error = "";
 
@@ -41,12 +44,14 @@ public sealed partial class CardEditorViewModel : ObservableObject
     {
         IsDaily = daily;
         (_store, _before, _today) = (store, before, today);
-        Categories = KnownCategories.ForPicker(store.Snapshot());
+        _board = store.Snapshot();
+        Categories = KnownCategories.ForPicker(_board);
         DueDate = (before?.DueDate ?? today).ToDateTime(TimeOnly.MinValue);
         if (before is not null)
         {
             (Title, Category, Priority, IsSameDay, GitHub) =
                 (before.Title, before.Category, before.Priority, before.IsSameDay, before.GitHub);
+            Folder = before.Folder;
             Description = before.Description.ReplaceLineEndings("\n");
             foreach (var r in before.Resources)
                 Resources.Add(new ResourceRow { Label = r.Label, Address = r.Url, Kind = r.Kind });
@@ -79,7 +84,15 @@ public sealed partial class CardEditorViewModel : ObservableObject
 
     // Typing in a field clears the message about it
     partial void OnTitleChanged(string value) => Error = "";
-    partial void OnCategoryChanged(string value) => Error = "";
+    partial void OnCategoryChanged(string value)
+    {
+        Error = "";
+        // A new card takes over the folder of its category, until the person sets another
+        if (_before is not null || Text(Folder) != _suggestedFolder) return;
+        Folder = _suggestedFolder = ProjectFolder.ForCategory(_board, value);
+    }
+
+    partial void OnFolderChanged(string value) => Error = "";
     partial void OnGitHubChanged(string value) => Error = "";
 
     [RelayCommand]
@@ -120,6 +133,9 @@ public sealed partial class CardEditorViewModel : ObservableObject
         if (gitHub.Length > 0 && !GitHubRepo.IsValid(gitHub))
             return FailMore("GitHub must look like owner/repo (for example dotnet/winforms).");
 
+        string folder = ResourceAddress.Clean(Folder);
+        if (folder.Length > 0 && !ProjectFolder.IsValid(folder)) return FailMore(ProjectFolder.Invalid);
+
         var card = new CardRecord
         {
             Title = Text(Title),
@@ -127,6 +143,7 @@ public sealed partial class CardEditorViewModel : ObservableObject
             Description = DescriptionToSave(),
             Resources = resources,
             GitHub = gitHub,
+            Folder = folder,
             Priority = Priority,
             IsSameDay = IsSameDay,
             DueDate = IsSameDay ? SameDayDate : DueDate is { } due ? DateOnly.FromDateTime(due) : _today,
@@ -167,7 +184,7 @@ public sealed partial class CardEditorViewModel : ObservableObject
 
     private string Signature() => System.Text.Json.JsonSerializer.Serialize(new
     {
-        Title, Category, Description, Priority, DueDate, IsSameDay, GitHub,
+        Title, Category, Description, Priority, DueDate, IsSameDay, GitHub, Folder,
         Rows = Resources.Where(r => Text(r.Label).Length + Text(r.Address).Length > 0)
             .Select(r => new { r.Label, r.Address, r.Kind })
     });

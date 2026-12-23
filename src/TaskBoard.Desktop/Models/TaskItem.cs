@@ -35,7 +35,10 @@ public sealed class TaskItem
     /// <summary>Optional repository in the form owner/repo. Empty when not set.</summary>
     public string GitHub { get; set; } = "";
 
-    /// <summary>For display only, such as "2/5 steps". The steps themselves stay in the store.</summary>
+    /// <summary>The folder in which this card's prompts are run. Empty when not set.</summary>
+    public string Folder { get; set; } = "";
+
+    /// <summary>For display only, such as "2/5 steps  |  Queued". The steps themselves stay in the store.</summary>
     public string StepsText { get; init; } = "";
     public DateTime DueDate { get; set; } = DateTime.Today;
 
@@ -64,6 +67,7 @@ public sealed class TaskItem
         Category = Category,
         Resources = Resources.Select(r => r.Clone()).ToList(),
         GitHub = GitHub,
+        Folder = Folder,
         DueDate = today.Date,
         IsSameDay = true,
         Priority = Priority,

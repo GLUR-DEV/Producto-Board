@@ -47,6 +47,7 @@ internal sealed partial class MainForm : Form
         _firstRun = noBoard || _session.IsNew;
         _settings = DesktopSettings.Load();
         _server = new ServerController(Store, _settings);
+        _runner = new PromptRunner(Store, Guarded);
 
         AutoScaleMode = AutoScaleMode.None;
         Text = "Task Board";
@@ -235,6 +236,7 @@ internal sealed partial class MainForm : Form
             if (_session.Warning is { } warning) MessageBox.Show(this, warning, "Task Board");
             if (_firstRun) BoardFileDialogs.FirstRun(this, _session);
         });
+        UpdateQueue();
     }
 
     private void AdjustSplitters()
@@ -267,6 +269,7 @@ internal sealed partial class MainForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _showSignal?.Dispose();
+        _queueForm?.Close();
         _server.Changed -= OnServerChanged;
         _server.Stop();
         _session.Flush(); // a phone may have synced while closing

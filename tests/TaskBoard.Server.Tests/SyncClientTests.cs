@@ -126,6 +126,42 @@ public class SyncClientTests
     }
 
     [Fact]
+    public async Task APromptQueuedOnThePhoneIsRunOnThePc()
+    {
+        await using var r = await Shared();
+        var card = First(r.Pc).Id;
+        var step = r.Pc.AddStep(card, "a", "prompt")!.Value;
+        await r.Sync();
+        r.Phone.SetStepQueued(card, step, true);
+        await r.Sync();
+        Assert.Equal("prompt", Assert.Single(PromptQueue.All(r.Pc.Snapshot())).Prompt);
+        r.Pc.SetFolder(card, "C:\\Code");
+        r.Pc.MarkStepRun(card, step, DateTimeOffset.UtcNow);
+        await r.Sync();
+        Assert.Empty(PromptQueue.All(r.Phone.Snapshot()));
+        Assert.NotNull(First(r.Phone).Steps[0].LastRun);
+        Assert.Equal("C:\\Code", First(r.Phone).Folder);
+    }
+
+    [Fact]
+    public async Task PhrasesSyncBothWaysAndStartersAreNotDoubled()
+    {
+        await using var r = await Shared();
+        Assert.Equal(4, Phrases.Live(r.Phone.Snapshot()).Count);
+        r.Phone.AddPhrase("phone", "from the phone", true);
+        r.Pc.RemovePhrase(Phrases.Live(r.Pc.Snapshot())[0].Id);
+        await r.Sync();
+        await r.RestartPhone(); // the removed starter must not come back
+        await r.Sync();
+        foreach (var s in new[] { r.Pc, r.Phone })
+        {
+            var live = Phrases.Live(s.Snapshot());
+            Assert.Equal(4, live.Count);
+            Assert.Equal("from the phone", live[^1].Text);
+        }
+    }
+
+    [Fact]
     public async Task LaterDescriptionWinsAndTheOtherIsLogged()
     {
         await using var r = await Shared();

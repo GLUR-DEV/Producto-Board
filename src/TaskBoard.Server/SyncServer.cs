@@ -128,7 +128,7 @@ public static class SyncServer
     }
 
     private static long Cursor(BoardDocument d) => d.Cards.Concat(d.DailyTasks).Select(c => c.Seq)
-        .Concat(d.Categories.Select(c => c.Seq)).Append(d.DailyDays.Seq).Append(d.DailyTime.Seq)
+        .Concat(d.Categories.Select(c => c.Seq)).Concat(d.Phrases.Select(p => p.Seq)).Append(d.DailyDays.Seq).Append(d.DailyTime.Seq)
         .Max() ?? 0;
 
     private static string Reply(BoardStore store, long since)
@@ -142,11 +142,13 @@ public static class SyncServer
         d.Cards.RemoveAll(c => Old(c.Seq));
         d.DailyTasks.RemoveAll(c => Old(c.Seq));
         d.Categories.RemoveAll(c => Old(c.Seq));
+        d.Phrases.RemoveAll(p => Old(p.Seq));
         if (Old(d.DailyDays.Seq)) d.DailyDays = new();
         if (Old(d.DailyTime.Seq)) d.DailyTime = new();
 
         foreach (var c in d.Cards.Concat(d.DailyTasks)) c.Seq = null;
         foreach (var c in d.Categories) c.Seq = null;
+        foreach (var p in d.Phrases) p.Seq = null;
         d.DailyDays.Seq = d.DailyTime.Seq = null;
 
         var reply = JsonNode.Parse(BoardSerializer.Serialize(d))!.AsObject();

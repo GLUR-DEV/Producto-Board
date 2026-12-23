@@ -40,6 +40,7 @@ public sealed partial class BoardStore
             {
                 step.Prompt = newPrompt;
                 step.Stamps["prompt"] = _clock.Next();
+                if (newPrompt.Length == 0) SetQueued(step, false); // nothing left to run
                 changed = true;
             }
             return changed;
@@ -53,6 +54,39 @@ public sealed partial class BoardStore
             step.Stamps["done"] = _clock.Next();
             return true;
         });
+
+    /// <summary>A phone asks the PC to run the prompt, or either side takes that back. Only a step with a prompt can be queued.</summary>
+    public bool SetStepQueued(Guid cardId, Guid stepId, bool queued) =>
+        ChangeStep(cardId, stepId, false, (_, step) => (!queued || step.Prompt.Length > 0) && SetQueued(step, queued));
+
+    /// <summary>The prompt was opened in Claude Code, which also takes it out of the queue.</summary>
+    public bool MarkStepRun(Guid cardId, Guid stepId, DateTimeOffset at) =>
+        ChangeStep(cardId, stepId, false, (_, step) =>
+        {
+            step.LastRun = at.ToUniversalTime();
+            step.Stamps["run"] = _clock.Next();
+            SetQueued(step, false);
+            return true;
+        });
+
+    private bool SetQueued(StepRecord step, bool queued)
+    {
+        if (step.Queued == queued) return false;
+        step.Queued = queued;
+        step.Stamps["queue"] = _clock.Next();
+        return true;
+    }
+
+    /// <summary>Remembers the project folder chosen when a prompt was run.</summary>
+    public void SetFolder(Guid cardId, string folder) => Commit(() =>
+    {
+        folder = Limits.Cut(folder.Trim(), Limits.Folder);
+        if (FindLive(cardId, false) is not { } card || card.Folder == folder) return false;
+        card.Folder = folder;
+        card.Stamps["folder"] = _clock.Next();
+        card.Seq = ++_seq;
+        return true;
+    });
 
     /// <summary>Moves a step one place up or down. At either end nothing happens.</summary>
     public bool MoveStep(Guid cardId, Guid stepId, bool up, bool daily = false) =>
@@ -105,11 +139,15 @@ public sealed partial class BoardStore
         return found;
     }
 
-    /// <summary>A copied card gets fresh stamps for its steps, and none of the deleted ones.</summary>
+    /// <summary>A copied card gets fresh stamps for its steps, none of the deleted ones, and nothing waiting to run.</summary>
     private void RestampSteps(CardRecord card)
     {
         card.Steps.RemoveAll(s => s.Deleted is not null);
-        foreach (var step in card.Steps) step.Stamps = StepRecord.Groups.ToDictionary(g => g, _ => _clock.Next());
+        foreach (var step in card.Steps)
+        {
+            step.Queued = false;
+            step.Stamps = StepRecord.Groups.ToDictionary(g => g, _ => _clock.Next());
+        }
     }
 
     /// <summary>A step is one line.</summary>

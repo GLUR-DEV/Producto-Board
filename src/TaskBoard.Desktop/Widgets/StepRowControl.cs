@@ -12,10 +12,13 @@ internal sealed class StepRowControl : Control
     private readonly TextBox? _prompt;
     private readonly RoundedButton? _copy;
     private readonly RoundedButton? _edit;
+    private readonly RoundedButton? _run;
+    private readonly WrapText? _note;
 
     public event Action<bool>? Ticked;
     public event Action? PromptToggled;
     public event Action? EditRequested;
+    public event Action? RunRequested;
 
     /// <summary>The menu button was used; the argument is the control to show the menu under.</summary>
     public event Action<Control>? MenuRequested;
@@ -41,7 +44,7 @@ internal sealed class StepRowControl : Control
 
         if (step.HasPrompt)
         {
-            _promptButton = Button("Prompt", $"Prompt for {step.Text}", () => PromptToggled?.Invoke());
+            _promptButton = Button(step.IsQueued ? "Queued" : "Prompt", $"{(step.IsQueued ? "Queued prompt" : "Prompt")} for {step.Text}", () => PromptToggled?.Invoke());
             _promptButton.Primary = step.IsExpanded;
         }
         _more = Button("...", $"Actions for {step.Text}", () => { });
@@ -58,6 +61,13 @@ internal sealed class StepRowControl : Control
         Controls.Add(_prompt);
         _copy = Button("Copy", "Copy prompt", Copy);
         _edit = Button("Edit", "Edit prompt", () => EditRequested?.Invoke());
+        if (step.CanTick)
+        {
+            _run = Button("Run", "Run prompt in Claude Code", () => RunRequested?.Invoke());
+            _run.Primary = true;
+        }
+        string note = step.IsQueued ? "Queued from your phone" : step.LastRunText;
+        if (note.Length > 0) Controls.Add(_note = new WrapText(note, Theme.Small, Theme.TextDim));
     }
 
     public StepRow Step { get; }
@@ -107,8 +117,12 @@ internal sealed class StepRowControl : Control
             y += gap;
             _prompt.SetBounds(left, y, width - left, Dp(130));
             y += _prompt.Height + gap;
-            _edit!.SetBounds(width - Dp(60), y, Dp(60), line);
-            _copy!.SetBounds(width - Dp(60) - gap - Dp(76), y, Dp(76), line);
+            int x = width;
+            _run?.SetBounds(x -= Dp(60), y, Dp(60), line);
+            if (_run is not null) x -= gap;
+            _edit!.SetBounds(x -= Dp(60), y, Dp(60), line);
+            _copy!.SetBounds(x -= Dp(76) + gap, y, Dp(76), line);
+            _note?.SetBounds(left, y + Dp(4), Math.Max(0, x - gap - left), Dp(18));
             y += line;
         }
         Size = new Size(width, y);

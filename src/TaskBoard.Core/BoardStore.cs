@@ -14,6 +14,7 @@ public sealed partial class BoardStore
         ["category"] = new[] { "Category" }, ["resources"] = new[] { "Resources" },
         ["gitHub"] = new[] { "GitHub" }, ["due"] = new[] { "DueDate", "IsSameDay" },
         ["priority"] = new[] { "Priority" }, ["status"] = new[] { "Status", "CompletedDate" },
+        ["folder"] = new[] { "Folder" },
     };
 
     private readonly object _gate = new();
@@ -36,6 +37,8 @@ public sealed partial class BoardStore
             _seq = Math.Max(_seq, c.Seq ?? 0);
         }
         foreach (var c in _doc.Categories) { _clock.Observe(c.Stamp); _seq = Math.Max(_seq, c.Seq ?? 0); }
+        foreach (var p in _doc.Phrases) { _clock.Observe(p.Stamp); _seq = Math.Max(_seq, p.Seq ?? 0); }
+        AddStarterPhrases(_doc);
         _clock.Observe(_doc.DailyDays.Stamp);
         _clock.Observe(_doc.DailyTime.Stamp);
         _seq = Math.Max(_seq, Math.Max(_doc.DailyDays.Seq ?? 0, _doc.DailyTime.Seq ?? 0));
@@ -69,7 +72,12 @@ public sealed partial class BoardStore
     public void CorrectClock(DateTimeOffset serverUtc) => _clock.CorrectTo(serverUtc);
 
     /// <summary>Phone only: empties the board but keeps this device's id, so the PC still knows the phone.</summary>
-    public void Clear() => Commit(() => { _doc = new BoardDocument { DeviceId = _doc.DeviceId }; return true; });
+    public void Clear() => Commit(() =>
+    {
+        _doc = new BoardDocument { DeviceId = _doc.DeviceId };
+        AddStarterPhrases(_doc);
+        return true;
+    });
 
     public long Version { get { lock (_gate) return _version; } }
     public BoardDocument Snapshot() { lock (_gate) return Copy(_doc); }
@@ -136,7 +144,7 @@ public sealed partial class BoardStore
             card.Id = Guid.NewGuid();
             (card.DueDate, card.IsSameDay, card.Status, card.CompletedDate, card.DailySourceId) =
                 (today, true, CardStatus.Todo, null, task.Id);
-            foreach (var step in card.Steps) step.Done = false;
+            foreach (var step in card.Steps) (step.Done, step.LastRun) = (false, null);
             Insert(_doc.Cards, card);
         }
         return tasks.Count > 0;
@@ -213,6 +221,11 @@ public sealed partial class BoardStore
                 _clock.Observe(c.Stamp);
                 if (_role == StoreRole.Hub && result.Changed.Contains(c)) c.Seq = ++_seq;
             }
+            foreach (var p in _doc.Phrases)
+            {
+                _clock.Observe(p.Stamp);
+                if (_role == StoreRole.Hub && result.Changed.Contains(p)) p.Seq = ++_seq;
+            }
             _clock.Observe(_doc.DailyDays.Stamp);
             _clock.Observe(_doc.DailyTime.Stamp);
             if (_role == StoreRole.Hub && result.Changed.Contains(_doc.DailyDays)) _doc.DailyDays.Seq = ++_seq;
@@ -228,6 +241,7 @@ public sealed partial class BoardStore
         all.Cards.RemoveAll(c => !(c.Seq > seq));
         all.DailyTasks.RemoveAll(c => !(c.Seq > seq));
         all.Categories.RemoveAll(c => !(c.Seq > seq));
+        all.Phrases.RemoveAll(p => !(p.Seq > seq));
         if (!(all.DailyDays.Seq > seq)) all.DailyDays = new();
         if (!(all.DailyTime.Seq > seq)) all.DailyTime = new();
         return all;

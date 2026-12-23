@@ -12,6 +12,7 @@ internal sealed class CardViewForm : Form
 {
     private readonly CardPageViewModel _card;
     private readonly Action<Action> _guarded;
+    private readonly Func<Form, Guid, Task> _run;
     private readonly VerticalScrollPanel _scroll = new() { Dock = DockStyle.Fill, BackColor = Theme.Window };
     private readonly TextBox _newStep = new();
     private readonly RoundedButton _add = new();
@@ -23,9 +24,10 @@ internal sealed class CardViewForm : Form
 
     /// <param name="card">Disposed by the caller.</param>
     /// <param name="guarded">Runs something that shows another dialog, so the board waits with its own work.</param>
-    public CardViewForm(CardPageViewModel card, Action<Action> guarded)
+    /// <param name="run">Runs the prompt of the step with this id in Claude Code.</param>
+    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, Task> run)
     {
-        (_card, _guarded) = (card, guarded);
+        (_card, _guarded, _run) = (card, guarded, run);
         AutoScaleMode = AutoScaleMode.None;
         MaximizeBox = MinimizeBox = ShowInTaskbar = ShowIcon = false;
         StartPosition = FormStartPosition.CenterParent;
@@ -135,6 +137,9 @@ internal sealed class CardViewForm : Form
             Add(Link(ResourceOpener.DisplayText(link), ResourceOpener.IsValidTarget(url),
                 () => LinkActions.OpenResource(this, url)), 4);
         }
+        string folder = card.Folder;
+        if (folder.Length > 0)
+            Add(Link($"Project folder: {folder}", ResourceOpener.IsPath(folder), () => LinkActions.OpenResource(this, folder)), 4);
         string repo = card.GitHub.Trim();
         if (repo.Length > 0)
             Add(Link(repo, Core.GitHubRepo.IsValid(repo), () => LinkActions.OpenRepo(this, repo)), 4);
@@ -149,6 +154,7 @@ internal sealed class CardViewForm : Form
             row.Ticked += done => Tick(step, done);
             row.PromptToggled += () => { step.IsExpanded = !step.IsExpanded; OnRefreshed(); };
             row.EditRequested += () => Edit(step, promptFirst: true);
+            row.RunRequested += async () => await _run(this, step.Id);
             row.MenuRequested += under => ShowMenu(step, under);
             _rows.Add(row);
             Add(row, 8);
@@ -228,9 +234,9 @@ internal sealed class CardViewForm : Form
         }));
     }
 
-    private void Edit(StepRow step, bool promptFirst = false)
+    private void Edit(StepRow step, bool promptFirst = false, bool addPrompt = false)
     {
-        if (_card.CreateStepEditor(step.Id) is not { } editor) return;
+        if (_card.CreateStepEditor(step.Id, addPrompt) is not { } editor) return;
         Dialog(() =>
         {
             using var dialog = new StepEditorForm(editor, promptFirst);
@@ -252,7 +258,8 @@ internal sealed class CardViewForm : Form
         int at = _card.Steps.IndexOf(step);
         _menu.Items.Clear();
         _menu.Items.Add("&Edit...", null, (_, _) => Edit(step));
-        if (!step.HasPrompt) _menu.Items.Add("Add &prompt...", null, (_, _) => Edit(step, promptFirst: true));
+        if (!step.HasPrompt) _menu.Items.Add("Add &prompt...", null, (_, _) => Edit(step, promptFirst: true, addPrompt: true));
+        if (step.IsQueued) _menu.Items.Add("&Remove from queue", null, (_, _) => _card.SetQueued(step.Id, false));
         _menu.Items.Add("Move &up", null, (_, _) => _card.MoveStep(step.Id, up: true)).Enabled = at > 0;
         _menu.Items.Add("Move &down", null, (_, _) => _card.MoveStep(step.Id, up: false)).Enabled = at < _card.Steps.Count - 1;
         _menu.Items.Add("&Delete", null, (_, _) => Delete(step));

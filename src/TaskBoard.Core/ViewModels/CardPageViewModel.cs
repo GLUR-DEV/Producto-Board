@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace TaskBoard.Core.ViewModels;
@@ -10,10 +11,15 @@ public sealed partial class StepRow(Guid id, bool canTick) : ObservableObject
     [ObservableProperty] private bool _done;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPrompt), nameof(ShowPrompt))] private string _prompt = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPrompt))] private bool _isExpanded;
+    [ObservableProperty] private bool _isQueued;
+
+    /// <summary>"Last run 23 Dec, 6:40 pm", or empty.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLastRun))] private string _lastRunText = "";
+    public bool HasLastRun => LastRunText.Length > 0;
 
     public Guid Id => id;
 
-    /// <summary>False for a daily task: its steps are ticked on the copies in TODO.</summary>
+    /// <summary>False for a daily task: its steps are ticked, and their prompts run, on the copies in TODO.</summary>
     public bool CanTick => canTick;
     public bool HasPrompt => Prompt.Length > 0;
     public bool ShowPrompt => IsExpanded && HasPrompt;
@@ -80,12 +86,16 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
             if (at == Steps.Count) Steps.Insert(i, new StepRow(steps[i].Id, !IsDaily));
             else if (at != i) Steps.Move(at, i);
             (Steps[i].Text, Steps[i].Done, Steps[i].Prompt) = (steps[i].Text, steps[i].Done, steps[i].Prompt);
+            (Steps[i].IsQueued, Steps[i].LastRunText) = (steps[i].Queued, LastRun(steps[i].LastRun));
         }
         StepsTitle = steps.Count == 0 ? "Steps"
             : IsDaily ? $"Steps ({steps.Count})" : $"Steps ({steps.Count(s => s.Done)}/{steps.Count})";
         CanAddStep = steps.Count < Limits.Steps;
         Refreshed?.Invoke();
     }
+
+    private static string LastRun(DateTimeOffset? at) => at is not { } time ? ""
+        : $"Last run {time.ToLocalTime().ToString("d MMM, h:mm", CultureInfo.InvariantCulture)} {(time.ToLocalTime().Hour < 12 ? "am" : "pm")}";
 
     public bool AddStep(string text) => _store.AddStep(Id, text, daily: IsDaily) is not null;
 
@@ -101,12 +111,20 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
 
     public void MoveToDone() => _store.SetStatus(Id, CardStatus.Done, _today());
     public void MoveStep(Guid stepId, bool up) => _store.MoveStep(Id, stepId, up, IsDaily);
+
+    /// <summary>Asks the PC to run the prompt, or takes that back.</summary>
+    public void SetQueued(Guid stepId, bool queued)
+    {
+        if (!IsDaily) _store.SetStepQueued(Id, stepId, queued);
+    }
+
     public void DeleteStep(Guid stepId) => _store.DeleteStep(Id, stepId, IsDaily);
 
     /// <summary>An editor for one step, or null when it has gone.</summary>
-    public StepEditorViewModel? CreateStepEditor(Guid stepId) =>
+    /// <param name="addPrompt">The person chose Add prompt, so an empty prompt starts filled in.</param>
+    public StepEditorViewModel? CreateStepEditor(Guid stepId, bool addPrompt = false) =>
         Steps.FirstOrDefault(s => s.Id == stepId) is { } row
-            ? new StepEditorViewModel(row.Text, row.Prompt,
+            ? new StepEditorViewModel(_store, row.Text, row.Prompt, addPrompt,
                 (text, prompt) => _store.EditStep(Id, stepId, text, prompt, IsDaily))
             : null;
 
@@ -115,37 +133,4 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
         _disposed = true;
         _store.Changed -= OnStoreChanged;
     }
-}
-
-/// <summary>Edits the text and prompt of one step.</summary>
-public sealed partial class StepEditorViewModel : ObservableObject
-{
-    private readonly string _oldText, _oldPrompt;
-    private readonly Func<string?, string?, bool> _save;
-
-    [ObservableProperty] private string _text;
-    [ObservableProperty] private string _prompt;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasError))] private string _error = "";
-
-    /// <param name="save">Gets null for a part that was not edited. Returns false when the step has gone.</param>
-    public StepEditorViewModel(string text, string prompt, Func<string?, string?, bool> save) =>
-        (_oldText, _oldPrompt, _text, _prompt, _save) = (text, prompt, text, prompt, save);
-
-    public bool HasError => Error.Length > 0;
-    public bool HasChanges => Normal(Text) != Normal(_oldText) || Normal(Prompt) != Normal(_oldPrompt);
-
-    partial void OnTextChanged(string value) => Error = "";
-
-    public SaveResult Save()
-    {
-        if (string.IsNullOrWhiteSpace(Text))
-        {
-            Error = "Please enter the step.";
-            return SaveResult.Invalid;
-        }
-        return _save(Normal(Text) == Normal(_oldText) ? null : Text, Normal(Prompt) == Normal(_oldPrompt) ? null : Prompt)
-            ? SaveResult.Saved : SaveResult.DeletedElsewhere;
-    }
-
-    private static string Normal(string? text) => (text ?? "").ReplaceLineEndings("\n").Trim();
 }

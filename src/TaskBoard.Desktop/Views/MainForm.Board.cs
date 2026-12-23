@@ -19,6 +19,9 @@ internal sealed partial class MainForm
     private bool _dailyPending;
     private bool _refreshPending;     // another device changed the board while a dialog or drag was open
     private int _modalDepth;
+    private readonly PromptRunner _runner;
+    private readonly Core.PromptQueue _queue = new();
+    private PromptQueueForm? _queueForm;
     private bool _viewing;            // the card view does not hold up the board, so it is not in _modalDepth
 
     private bool IsBusy => _modalDepth > 0 || DragContext.Item is not null;
@@ -27,9 +30,14 @@ internal sealed partial class MainForm
 
     private void OnBoardChanged(bool remote, long version)
     {
-        if (!remote) RefreshCurrent();
+        if (!remote)
+        {
+            RefreshCurrent();
+            UpdateQueue();
+        }
         else BeginInvoke(() =>
         {
+            UpdateQueue();
             if (IsBusy) _refreshPending = true;
             else RefreshCurrent();
         });
@@ -57,6 +65,34 @@ internal sealed partial class MainForm
             _done.SetCards(done, _selected);
         }
         UpdateChrome();
+    }
+
+    /// <summary>Shows, updates or closes the list of prompts that a phone asked for.</summary>
+    private void UpdateQueue()
+    {
+        var pending = _queue.Pending(Store.Snapshot());
+        if (pending.Count == 0)
+        {
+            var empty = _queueForm;
+            _queueForm = null; // so closing it does not count as Later
+            empty?.Close();
+            return;
+        }
+        if (_queueForm is null)
+        {
+            var form = _queueForm = new PromptQueueForm();
+            form.Run += async item => await _runner.RunAsync(form, item.CardId, item.StepId);
+            form.Dismiss += item => Store.SetStepQueued(item.CardId, item.StepId, false);
+            form.Later += item => { _queue.Later(item.StepId); UpdateQueue(); };
+            form.FormClosed += (_, _) =>
+            {
+                if (_queueForm != form) return;
+                foreach (var item in form.Items) _queue.Later(item.StepId);
+                _queueForm = null;
+            };
+        }
+        _queueForm.SetItems(pending);
+        if (!_queueForm.Visible) _queueForm.Show();
     }
 
     private void Reveal(Guid id)
@@ -121,6 +157,7 @@ internal sealed partial class MainForm
         item.Description = dialog.CardDescription;
         item.Resources = dialog.CardResources.Select(r => r.Clone()).ToList();
         item.GitHub = dialog.CardGitHub;
+        item.Folder = dialog.CardFolder;
         item.DueDate = dialog.CardDueDate;
         item.IsSameDay = dialog.CardIsSameDay;
         item.Priority = dialog.CardPriority;
@@ -128,7 +165,7 @@ internal sealed partial class MainForm
 
     private void AddCard()
     {
-        using var dialog = new CardEditorForm(null, KnownCategories(), _dailyMode);
+        using var dialog = new CardEditorForm(null, KnownCategories(), FolderFor, _dailyMode);
         if (ShowModal(dialog) != DialogResult.OK) return;
 
         var item = new TaskItem { Status = CardStatus.Todo };
@@ -154,7 +191,7 @@ internal sealed partial class MainForm
         {
             using var view = new Core.ViewModels.CardPageViewModel(Store, card, _dailyMode, OnUi,
                 () => DateOnly.FromDateTime(DateTime.Today));
-            using var dialog = new CardViewForm(view, Guarded);
+            using var dialog = new CardViewForm(view, Guarded, (form, step) => _runner.RunAsync(form, id, step));
             dialog.ShowDialog(this);
             if (view.IsGone) _message.Text = $"\"{view.Card.Title}\" was removed, so its view was closed";
         }
@@ -171,7 +208,7 @@ internal sealed partial class MainForm
     private void EditSelected()
     {
         if (_selected is not { } before) return;
-        using var dialog = new CardEditorForm(before, KnownCategories(), _dailyMode);
+        using var dialog = new CardEditorForm(before, KnownCategories(), FolderFor, _dailyMode);
         if (ShowModal(dialog) != DialogResult.OK) return;
 
         var edited = CardMapper.ToItem(CardMapper.ToRecord(before));
@@ -266,7 +303,7 @@ internal sealed partial class MainForm
     private void ShowSettings()
     {
         var (days, time) = DailySchedule.Of(Store.Snapshot());
-        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time);
+        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time, ShowPhrases);
         if (ShowModal(dialog) != DialogResult.OK) return;
 
         try
@@ -287,6 +324,15 @@ internal sealed partial class MainForm
 
         if (dialog.OpenDailyTasks) EnterDailyMode();
     }
+
+    private void ShowPhrases(Form owner)
+    {
+        using var phrases = new Core.ViewModels.PhrasesViewModel(Store, OnUi);
+        using var dialog = new PhrasesForm(phrases);
+        dialog.ShowDialog(owner);
+    }
+
+    private string FolderFor(string category) => Core.ProjectFolder.ForCategory(Store.Snapshot(), category);
 
     private IEnumerable<string> KnownCategories() => Core.KnownCategories.ForPicker(Store.Snapshot());
 }

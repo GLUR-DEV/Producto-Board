@@ -5,17 +5,20 @@ namespace TaskBoard.Core.ViewModels;
 
 /// <summary>What a card shows in a list: category, title, description preview, steps done, priority and the date line.</summary>
 public sealed record CardDisplay(Guid Id, string Title, string CategoryText, string Description,
-    Priority Priority, string DateText, bool IsOverdue, string StepsText)
+    Priority Priority, string DateText, bool IsOverdue, string StepsText, bool IsQueued)
 {
     public bool HasCategory => CategoryText.Length > 0;
     public bool HasDescription => Description.Length > 0;
     public bool HasSteps => StepsText.Length > 0;
+    /// <summary>The steps line, with "Queued" while a prompt waits for the PC.</summary>
+    public string StepsLine => IsQueued ? $"{StepsText}  |  Queued" : StepsText;
     public string PriorityText => Priority.ToString();
 
     /// <summary>One sentence for screen readers.</summary>
     public string AccessibleText =>
         $"{Title}. {Priority} priority. {DateText}." + (HasCategory ? $" Category {CategoryText}." : "")
-        + (HasSteps ? $" {StepsText}{(StepsText.Contains('/') ? " done" : "")}." : "");
+        + (HasSteps ? $" {StepsText}{(StepsText.Contains('/') ? " done" : "")}." : "")
+        + (IsQueued ? " A prompt is queued for the PC." : "");
 
     /// <summary>Same wording as the desktop card. Overdue means TODO or DOING with a due date before today.</summary>
     public static CardDisplay From(CardRecord card, DateOnly today)
@@ -40,6 +43,6 @@ public sealed record CardDisplay(Guid Id, string Title, string CategoryText, str
         // Line breaks would use up the two preview lines
         string description = Regex.Replace(card.Description ?? "", @"\s*[\r\n]+\s*", " ").Trim();
         return new(card.Id, card.Title, (card.Category ?? "").Trim().ToUpperInvariant(), description,
-            card.Priority, date, overdue, steps);
+            card.Priority, date, overdue, steps, Steps.AnyQueued(card));
     }
 }

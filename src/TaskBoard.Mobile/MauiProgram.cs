@@ -49,6 +49,8 @@ public static class MauiProgram
             sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
         builder.Services.AddSingleton(sp => new DailyTasksViewModel(
             sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
+        builder.Services.AddSingleton(sp => new PhrasesViewModel(
+            sp.GetRequiredService<PhoneBoard>().Store, action => MainThread.BeginInvokeOnMainThread(action)));
         builder.Services.AddSingleton<Notifications>();
         builder.Services.AddSingleton<BackgroundSync>();
         builder.Services.AddSingleton<IBackgroundSync>(sp => sp.GetRequiredService<BackgroundSync>());
@@ -58,6 +60,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<BackgroundSyncViewModel>();
         // One set of pages for each window
         builder.Services.AddScoped<DailyTasksPage>();
+        builder.Services.AddScoped<PhrasesPage>();
         builder.Services.AddScoped<SettingsPage>();
         builder.Services.AddScoped<BoardTabs>();
         builder.Services.AddScoped(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())

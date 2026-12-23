@@ -21,6 +21,7 @@ public static class BoardMerger
         ("priority", c => c.Priority.ToString(), (to, from) => to.Priority = from.Priority),
         ("status", c => $"{c.Status} {c.CompletedDate:yyyy-MM-dd}",
             (to, from) => (to.Status, to.CompletedDate) = (from.Status, from.CompletedDate)),
+        ("folder", c => c.Folder, (to, from) => to.Folder = from.Folder),
     };
 
     private static readonly (string Name, Func<StepRecord, string> Show, Action<StepRecord, StepRecord> Copy)[] StepGroups =
@@ -29,6 +30,8 @@ public static class BoardMerger
         ("done", s => s.Done ? "1" : "0", (to, from) => to.Done = from.Done),
         ("prompt", s => s.Prompt, (to, from) => to.Prompt = from.Prompt),
         ("order", s => Steps.OrderText(s.Order), (to, from) => to.Order = from.Order),
+        ("run", s => s.LastRun?.ToString("O") ?? "", (to, from) => to.LastRun = from.LastRun),
+        ("queue", s => s.Queued ? "1" : "0", (to, from) => to.Queued = from.Queued),
     };
 
     public static MergeResult Merge(BoardDocument local, BoardDocument incoming)
@@ -41,6 +44,7 @@ public static class BoardMerger
             Cards = Records(local.Cards, incoming.Cards, changed, log),
             DailyTasks = Records(local.DailyTasks, incoming.DailyTasks, changed, log),
             Categories = Categories(local.Categories, incoming.Categories, changed, log),
+            Phrases = PhraseList(local.Phrases, incoming.Phrases, changed, log),
             DailyDays = Value(local.DailyDays, incoming.DailyDays,
                 v => string.Join(",", v ?? new()), "dailyDays", changed, log),
             DailyTime = Value(local.DailyTime, incoming.DailyTime, v => v ?? "", "dailyTime", changed, log),
@@ -178,6 +182,28 @@ public static class BoardMerger
         foreach (var c in local) Add(c, false);
         foreach (var c in incoming) Add(c, true);
         return all.Values.ToList();
+    }
+
+    private static List<PhraseRecord> PhraseList(List<PhraseRecord> local, List<PhraseRecord> incoming,
+        HashSet<object> changed, List<Overwrite> log)
+    {
+        static string Show(PhraseRecord p) => $"{(p.Removed ? 1 : 0)}{(p.OnByDefault ? 1 : 0)}{p.Order:d10}{p.Name}\n{p.Text}";
+
+        var all = local.Select(p => p.Clone()).ToList();
+        foreach (var theirs in incoming)
+        {
+            int at = all.FindIndex(p => p.Id == theirs.Id);
+            var mine = at < 0 ? null : all[at];
+            if (mine is not null && !Wins(theirs.Stamp, Show(theirs), mine.Stamp, Show(mine))) continue;
+            var next = theirs.Clone();
+            next.Seq = mine?.Seq;
+            if (mine is null) all.Add(next);
+            else all[at] = next;
+            if (mine is not null) changed.Remove(mine);
+            changed.Add(next);
+            if (mine is { Removed: false } && mine.Text != next.Text) log.Add(new(null, mine.Name, "phrase", mine.Text));
+        }
+        return all;
     }
 
     private static Stamped<T> Value<T>(Stamped<T> mine, Stamped<T> theirs, Func<T?, string> show,
