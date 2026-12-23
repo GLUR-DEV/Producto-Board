@@ -26,6 +26,7 @@ public sealed class DailyTasksPage : ContentPage
             Margin = new Thickness(16, 0),
             Footer = new BoxView { HeightRequest = 80, Color = Colors.Transparent } // keeps the last task clear of the add button
         }.Bind(ItemsView.ItemsSourceProperty, nameof(DailyTasksViewModel.Tasks));
+        ColumnPage.KeepTopVisible(list);
         var empty = new Label
         {
             Text = "No daily tasks yet.", TextColor = Palette.TextMuted, HorizontalOptions = LayoutOptions.Center,

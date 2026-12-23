@@ -4,3 +4,6 @@ obj/
 output/
 TestResults/
 *.user
+*.keystore
+*.jks
+*.keystore.b64.txt

@@ -64,7 +64,7 @@ public sealed class Notifications : INotifier
             .SetContentTitle(title)
             .SetContentText(text)
             .SetStyle(new Notification.BigTextStyle().BigText(text))
-            .SetSmallIcon(channel == Problem ? Android.Resource.Drawable.StatNotifyError : Android.Resource.Drawable.StatNotifySync)
+            .SetSmallIcon(Resource.Drawable.ic_notify)
             .SetContentIntent(tap)
             .SetAutoCancel(!ongoing)
             .SetOngoing(ongoing)

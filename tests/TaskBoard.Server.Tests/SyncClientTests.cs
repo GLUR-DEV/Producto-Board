@@ -27,8 +27,9 @@ public class SyncClientTests
     {
         private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
         public readonly Skewed PhoneTime = new();
+        public Pairing Pairing = null!;
         public BoardStore Pc = new(BoardStore.CreateEmpty(), StoreRole.Hub);
-        public readonly BoardStore Phone;
+        public BoardStore Phone;
         public readonly SyncLog Log;
         public readonly Tokens Token = new();
         public SyncClient Client = null!;
@@ -44,14 +45,23 @@ public class SyncClientTests
         public async Task Start()
         {
             if (_app is not null) await _app.DisposeAsync();
-            var pairing = new Pairing(Path.Combine(_folder, "devices.json"));
-            _app = SyncServer.Create(Pc, pairing, "id", 0, () => null,
+            Pairing = new Pairing(Path.Combine(_folder, "devices.json"));
+            _app = SyncServer.Create(Pc, Pairing, "id", 0, () => null,
                 new SyncLog(Path.Combine(_folder, "pc-log.json")), web => web.UseTestServer());
             await _app.StartAsync();
             Client = new(Phone, new HttpSyncTransport(_app.GetTestClient()), Token,
                 Path.Combine(_folder, "sync-state.json"), Log, () => true);
             if (await Token.GetAsync() is null)
-                Assert.Equal(200, await Client.PairAsync(pairing.NewCode(), "phone"));
+                Assert.Equal(200, await Client.PairAsync(Pairing.NewCode(), "phone"));
+        }
+
+        /// <summary>Closes the phone app and opens it again from its files.</summary>
+        public async Task RestartPhone()
+        {
+            string board = Path.Combine(_folder, "phone-board.json");
+            File.WriteAllText(board, Phone.ToJson());
+            Phone = new(BoardFiles.Load(board, out _)!, StoreRole.Client, PhoneTime);
+            await Start();
         }
 
         public async Task Sync() => Assert.Equal(SyncStatus.Idle, await Client.SyncAsync());
@@ -229,4 +239,71 @@ public class SyncClientTests
     [Fact]
     public void BackoffDoublesToAMinute() => Assert.Equal("2,4,8,16,32,60,60",
         string.Join(",", Enumerable.Range(1, 7).Select(n => SyncClient.Backoff(n).TotalSeconds)));
+
+    [Fact]
+    public async Task DailyTasksAndEachPartOfTheScheduleSyncBothWays()
+    {
+        await using var r = await Shared();
+        var fromPc = r.Pc.AddDaily(new CardRecord { Title = "pc daily" });
+        r.Phone.AddDaily(new CardRecord { Title = "phone daily" });
+        r.Pc.SetSchedule([DayOfWeek.Monday, DayOfWeek.Friday], null);
+        r.Phone.SetSchedule(null, "07:30");
+        await r.Sync();
+        foreach (var s in new[] { r.Pc, r.Phone })
+        {
+            var board = s.Snapshot();
+            Assert.Equal(new[] { "pc daily", "phone daily" }, SortRules.Daily(board.DailyTasks).Select(t => t.Title));
+            Assert.Equal(new[] { DayOfWeek.Monday, DayOfWeek.Friday }, board.DailyDays.Value);
+            Assert.Equal("07:30", board.DailyTime.Value);
+        }
+
+        r.Phone.Delete(fromPc, daily: true);
+        await r.Sync();
+        Assert.Equal("phone daily", Assert.Single(SortRules.Daily(r.Pc.Snapshot().DailyTasks)).Title);
+    }
+
+    [Fact]
+    public async Task ACategoryRemovedOnOneSideGoesOnTheOther()
+    {
+        await using var r = await Shared();
+        r.Pc.AddCategory("Work");
+        r.Phone.AddCategory("Home");
+        await r.Sync();
+        r.Phone.RemoveCategory("Work");
+        r.Pc.RemoveCategory("Home");
+        await r.Sync();
+        Assert.Empty(KnownCategories.Stored(r.Pc.Snapshot()));
+        Assert.Empty(KnownCategories.Stored(r.Phone.Snapshot()));
+    }
+
+    [Fact]
+    public async Task OfflineEditsSurviveARestartAndThenSync()
+    {
+        await using var r = await Shared();
+        Edit(r.Phone, c => c.Title = "edited offline");
+        r.Phone.AddCard(new CardRecord { Title = "added offline" });
+        Edit(r.Pc, c => c.Description = "meanwhile on the PC");
+        await r.RestartPhone();
+        await r.Sync();
+        Assert.Equal("edited offline", First(r.Pc).Title);
+        Assert.Equal("meanwhile on the PC", First(r.Phone).Description);
+        Assert.Contains(r.Pc.Snapshot().Cards, c => c.Title == "added offline");
+    }
+
+    [Fact]
+    public async Task ARevokedPhoneKeepsItsEditsAndSyncsThemAfterPairingAgain()
+    {
+        await using var r = await Shared();
+        r.Pairing.Revoke(r.Pairing.Devices[0].TokenHash);
+        Edit(r.Phone, c => c.Title = "while revoked");
+        r.Pc.AddCard(new CardRecord { Title = "not for the phone yet" });
+        Assert.Equal(SyncStatus.Unauthorized, await r.Client.SyncAsync());
+        Assert.Equal("card", First(r.Pc).Title);
+        Assert.Single(r.Phone.Snapshot().Cards);
+
+        Assert.Equal(200, await r.Client.PairAsync(r.Pairing.NewCode(), "phone"));
+        await r.Sync();
+        Assert.Equal("while revoked", First(r.Pc).Title);
+        Assert.Equal(2, r.Phone.Snapshot().Cards.Count);
+    }
 }

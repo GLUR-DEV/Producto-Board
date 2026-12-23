@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.1.6
+Current version: 1.2.0
 
 ## Features
 
@@ -30,6 +30,12 @@ Current version: 1.1.6
 - **Desktop:** Windows and .NET 10.
 - **Phone:** Android 10 (API 29) or newer. Phones only, portrait only.
 - **Sync:** Tailscale on the PC and the phone, signed in to the same account.
+
+## Install the phone app
+1. On the phone, open the [Releases page](https://github.com/GLUR-DEV/Producto-Board/releases) and download the APK from the newest version that has one.
+2. Open the file. Android asks once whether your browser may install apps.
+
+**To update,** install the newer APK over the old one. Your board and pairing are kept. Android refuses the update if the two were signed with different keys, which is the case for every APK built before 1.2.0. Then sync first, uninstall the old app, install the new one, and pair again.
 
 ## Desktop app
 
@@ -142,7 +148,14 @@ dotnet publish src/TaskBoard.Mobile/TaskBoard.Mobile.csproj -f net10.0-android -
 An APK installs over an earlier one only if both were signed with the same key. A local build uses your debug key.
 
 ### CI
-GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` or `master` and on pull requests. It builds and tests the Windows projects, and builds the APK as the `task-board-apk` artifact. The APK is signed with the fixed keystore when the `ANDROID_KEYSTORE_BASE64` secret is set, and with a debug key otherwise.
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` or `master`, on version tags (`v*`), and on pull requests. It builds and tests the Windows projects, and builds the signed APK as the `task-board-apk` artifact, which GitHub deletes after 90 days.
+
+The APK is signed with the project's own key when these repository secrets are set: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and `ANDROID_KEYSTORE_PASSWORD`. Without them a branch build uses a new debug key each time, and a version tag build fails. Keep a backup of the keystore and its password: without them no later APK can update an installed one.
+
+### Release
+1. Raise the versions as described below, commit, and push.
+2. When CI passes, download `task-board-apk` and try that APK on a phone.
+3. Tag the commit, push the tag, and attach the APK to the GitHub release.
 
 ### Versions
 The version for all projects is in `Directory.Build.props`. For each phone release, also raise `ApplicationVersion` in `TaskBoard.Mobile.csproj` by one.

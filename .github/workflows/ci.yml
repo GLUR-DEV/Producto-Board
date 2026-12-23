@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main, master]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -41,6 +42,9 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/taskboard.keystore"
             echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "::error::A release needs the ANDROID_KEYSTORE_BASE64 secret. Without it the APK could not update an earlier one."
+            exit 1
           else
             echo "No ANDROID_KEYSTORE_BASE64 secret: building with the debug key (will not update an earlier APK)."
             echo "signed=false" >> "$GITHUB_OUTPUT"
@@ -64,4 +68,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: task-board-apk
-          path: publish/*.apk
+          # The unsigned copy beside it cannot be installed
+          path: publish/*-Signed.apk
+          if-no-files-found: error

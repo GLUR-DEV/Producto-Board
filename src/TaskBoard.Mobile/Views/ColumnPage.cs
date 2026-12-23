@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Collections.Specialized;
 using CommunityToolkit.Maui.Markup;
 using Microsoft.Maui.Controls.Shapes;
 using TaskBoard.Core;
@@ -47,6 +49,7 @@ public sealed class ColumnPage : ContentPage
             Margin = new Thickness(16, 0),
             Footer = new BoxView { HeightRequest = 80, Color = Colors.Transparent } // keeps the last card clear of the add button
         }.Bind(ItemsView.ItemsSourceProperty, itemsPath);
+        KeepTopVisible(list);
 
         var refresh = new RefreshView { Content = list, RefreshColor = Palette.Accent }
             .Bind(RefreshView.IsRefreshingProperty, nameof(BoardPageViewModel.IsRefreshing), BindingMode.TwoWay)
@@ -71,6 +74,38 @@ public sealed class ColumnPage : ContentPage
         grid.Add(body, 0, 1);
         grid.Add(UndoBar(), 0, 2);
         Content = grid;
+    }
+
+    /// <summary>
+    /// Android keeps the first visible card in place when one is added above it. At the top of the list that
+    /// would hide a new card that sorts first, so there the list goes back to the top.
+    /// </summary>
+    internal static void KeepTopVisible(CollectionView list)
+    {
+        bool atTop = true;
+        INotifyCollectionChanged? watched = null;
+        void ToTop()
+        {
+            if (atTop && list.ItemsSource is ICollection { Count: > 0 }) list.ScrollTo(0, position: ScrollToPosition.Start, animate: false);
+        }
+        void OnChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (atTop && e.NewStartingIndex == 0) list.Dispatcher.Dispatch(() => { atTop = true; ToTop(); });
+        }
+        list.Scrolled += (_, e) => atTop = e.FirstVisibleItemIndex <= 0;
+        // Only while shown, because the cards outlast the page
+        list.Loaded += (_, _) =>
+        {
+            if (watched is not null) watched.CollectionChanged -= OnChanged;
+            watched = list.ItemsSource as INotifyCollectionChanged;
+            if (watched is not null) watched.CollectionChanged += OnChanged;
+            ToTop();
+        };
+        list.Unloaded += (_, _) =>
+        {
+            if (watched is not null) watched.CollectionChanged -= OnChanged;
+            watched = null;
+        };
     }
 
     internal static Button AddButton(string description) => new Button
