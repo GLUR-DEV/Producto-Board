@@ -32,8 +32,18 @@ internal sealed class RoundedButton : Control, IButtonControl
 
     public void PerformClick() => OnClick(EventArgs.Empty);
 
+    /// <summary>Gives a Run button its right-click menu, for a fresh chat instead of the open one.</summary>
+    public void AddNewTabMenu(Action run)
+    {
+        var menu = new ContextMenuStrip { ShowImageMargin = false, Renderer = new DarkToolStripRenderer() };
+        menu.Items.Add("Run in a &new Claude tab", null, (_, _) => run());
+        ContextMenuStrip = menu;
+        Disposed += (_, _) => menu.Dispose();
+    }
+
     protected override void OnClick(EventArgs e)
     {
+        if (e is MouseEventArgs { Button: not MouseButtons.Left }) return; // a right-click is for a menu
         base.OnClick(e);
         if (DialogResult != DialogResult.None && FindForm() is { } form)
             form.DialogResult = DialogResult;

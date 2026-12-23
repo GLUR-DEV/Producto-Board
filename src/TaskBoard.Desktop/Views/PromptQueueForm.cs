@@ -16,6 +16,7 @@ internal sealed class PromptQueueForm : Form
     private bool _laying;
 
     public event Action<QueuedPrompt>? Run;
+    public event Action<QueuedPrompt>? RunInNewTab;
     public event Action<QueuedPrompt>? Later;
     public event Action<QueuedPrompt>? Dismiss;
 
@@ -89,6 +90,7 @@ internal sealed class PromptQueueForm : Form
             };
             // After the click, because the list is rebuilt and this button goes
             button.Click += (_, _) => BeginInvoke(() => clicked()?.Invoke(item));
+            if (primary) button.AddNewTabMenu(() => BeginInvoke(() => RunInNewTab?.Invoke(item)));
             buttons.Controls.Add(button);
         }
         Button("Run", () => Run, primary: true);

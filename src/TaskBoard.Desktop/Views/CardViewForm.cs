@@ -12,7 +12,7 @@ internal sealed class CardViewForm : Form
 {
     private readonly CardPageViewModel _card;
     private readonly Action<Action> _guarded;
-    private readonly Func<Form, Guid, Task> _run;
+    private readonly Func<Form, Guid, bool, Task> _run;
     private readonly VerticalScrollPanel _scroll = new() { Dock = DockStyle.Fill, BackColor = Theme.Window };
     private readonly TextBox _newStep = new();
     private readonly RoundedButton _add = new();
@@ -24,8 +24,8 @@ internal sealed class CardViewForm : Form
 
     /// <param name="card">Disposed by the caller.</param>
     /// <param name="guarded">Runs something that shows another dialog, so the board waits with its own work.</param>
-    /// <param name="run">Runs the prompt of the step with this id in Claude Code.</param>
-    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, Task> run)
+    /// <param name="run">Runs the prompt of the step with this id in Claude Code. True asks for a new tab.</param>
+    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, bool, Task> run)
     {
         (_card, _guarded, _run) = (card, guarded, run);
         AutoScaleMode = AutoScaleMode.None;
@@ -154,7 +154,7 @@ internal sealed class CardViewForm : Form
             row.Ticked += done => Tick(step, done);
             row.PromptToggled += () => { step.IsExpanded = !step.IsExpanded; OnRefreshed(); };
             row.EditRequested += () => Edit(step, promptFirst: true);
-            row.RunRequested += async () => await _run(this, step.Id);
+            row.RunRequested += async newTab => await _run(this, step.Id, newTab);
             row.MenuRequested += under => ShowMenu(step, under);
             _rows.Add(row);
             Add(row, 8);

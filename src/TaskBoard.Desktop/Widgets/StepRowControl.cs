@@ -18,7 +18,8 @@ internal sealed class StepRowControl : Control
     public event Action<bool>? Ticked;
     public event Action? PromptToggled;
     public event Action? EditRequested;
-    public event Action? RunRequested;
+    /// <summary>True asks for a new Claude tab.</summary>
+    public event Action<bool>? RunRequested;
 
     /// <summary>The menu button was used; the argument is the control to show the menu under.</summary>
     public event Action<Control>? MenuRequested;
@@ -63,8 +64,9 @@ internal sealed class StepRowControl : Control
         _edit = Button("Edit", "Edit prompt", () => EditRequested?.Invoke());
         if (step.CanTick)
         {
-            _run = Button("Run", "Run prompt in Claude Code", () => RunRequested?.Invoke());
+            _run = Button("Run", "Run prompt in Claude Code", () => RunRequested?.Invoke(false));
             _run.Primary = true;
+            _run.AddNewTabMenu(() => RunRequested?.Invoke(true));
         }
         string note = step.IsQueued ? "Queued from your phone" : step.LastRunText;
         if (note.Length > 0) Controls.Add(_note = new WrapText(note, Theme.Small, Theme.TextDim));

@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.2.2
+Current version: 1.2.3
 
 ## Features
 
@@ -32,7 +32,7 @@ Current version: 1.2.2
 - Optional background sync, with notifications for new cards and sync problems.
 
 ## Requirements
-- **Desktop:** Windows and .NET 10. Running prompts also needs Claude Code.
+- **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
 - **Phone:** Android 10 (API 29) or newer. Phones only, portrait only.
 - **Sync:** Tailscale on the PC and the phone, signed in to the same account.
 
@@ -49,7 +49,9 @@ Current version: 1.2.2
 - **View:** click a card to see its details and steps. The card's own fields are read-only there.
 - **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and Run buttons.
 - **Prompts:** Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
-- **Run a prompt:** Run opens the prompt in Claude Code in the card's project folder. A folder chosen when running is saved on the card, and the step shows when its prompt was last run.
+- **Run a prompt:** if the card's project is already open in Visual Studio Code, Run puts the prompt into the Claude Code chat that is open there. Otherwise it opens the project folder with the prompt in a new chat. A folder chosen when running is saved on the card, and the step shows when its prompt was last run.
+- **New chat:** right-click a Run button and choose "Run in a new Claude tab" to start a new chat instead. Without DevAssist in an open window, the prompt also opens in a new tab, and a message explains this once until Task Board restarts.
+- **Several windows:** if more than one Visual Studio Code window fits the project equally well, you choose which to use. The choice is remembered for that card until Task Board restarts.
 - **Queued prompts:** prompts queued on the phone are listed in a window on the PC, where you can run each one, dismiss it, or leave it for later. A queued step's button reads "Queued", and its "..." menu can remove it from the queue.
 - **Edit:** select a card and press F2, or right-click it and choose Edit card.
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.

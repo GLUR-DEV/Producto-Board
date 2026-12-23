@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace TaskBoard;
 
-internal enum ClaudeResult { Opened, NoVsCode, NoExtension, WindowNotFound, NotTrusted }
+internal enum ClaudeResult { Opened, NoVsCode, NoExtension, WindowNotFound, NotTrusted, NoAnswer }
 
 /// <summary>
 /// Opens a prompt in the Claude Code extension of VS Code. The extension fills in the prompt but never sends it.
@@ -28,10 +28,10 @@ internal static class ClaudeCode
     public static ClaudeResult? Missing() =>
         FindVsCode() is null ? ClaudeResult.NoVsCode : HasExtension() ? null : ClaudeResult.NoExtension;
 
-    /// <summary>Only opens the folder in VS Code.</summary>
+    /// <summary>Opens a folder or workspace file in VS Code. When it is open already, its window comes to the front.</summary>
     public static bool OpenFolder(string folder) => FindVsCode() is { } code && Start(code, folder);
 
-    /// <param name="folder">An existing folder.</param>
+    /// <param name="folder">An existing folder or workspace file.</param>
     /// <param name="prompt">Empty opens an empty Claude Code tab.</param>
     public static async Task<ClaudeResult> OpenAsync(string folder, string prompt)
     {
@@ -47,6 +47,7 @@ internal static class ClaudeCode
     {
         string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
         if (name.Length == 0) name = folder; // the root of a drive
+        if (name.EndsWith(".code-workspace", StringComparison.OrdinalIgnoreCase)) name = Path.GetFileNameWithoutExtension(name);
         for (var watch = Stopwatch.StartNew(); watch.Elapsed < TimeSpan.FromSeconds(20);)
         {
             await Task.Delay(200);

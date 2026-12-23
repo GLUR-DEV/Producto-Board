@@ -81,7 +81,8 @@ internal sealed partial class MainForm
         if (_queueForm is null)
         {
             var form = _queueForm = new PromptQueueForm();
-            form.Run += async item => await _runner.RunAsync(form, item.CardId, item.StepId);
+            form.Run += async item => await _runner.RunAsync(form, item.CardId, item.StepId, newTab: false);
+            form.RunInNewTab += async item => await _runner.RunAsync(form, item.CardId, item.StepId, newTab: true);
             form.Dismiss += item => Store.SetStepQueued(item.CardId, item.StepId, false);
             form.Later += item => { _queue.Later(item.StepId); UpdateQueue(); };
             form.FormClosed += (_, _) =>
@@ -191,7 +192,7 @@ internal sealed partial class MainForm
         {
             using var view = new Core.ViewModels.CardPageViewModel(Store, card, _dailyMode, OnUi,
                 () => DateOnly.FromDateTime(DateTime.Today));
-            using var dialog = new CardViewForm(view, Guarded, (form, step) => _runner.RunAsync(form, id, step));
+            using var dialog = new CardViewForm(view, Guarded, (form, step, newTab) => _runner.RunAsync(form, id, step, newTab));
             dialog.ShowDialog(this);
             if (view.IsGone) _message.Text = $"\"{view.Card.Title}\" was removed, so its view was closed";
         }
