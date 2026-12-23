@@ -5,6 +5,8 @@ public static class PairLinkInbox
 {
     /// <summary>Not a pairing link: a notification uses it to open Settings.</summary>
     public const string OpenSettings = "taskboard://settings";
+    /// <summary>The same, for medication.</summary>
+    public const string OpenMeds = "taskboard://meds";
 
     private static string? _pending;
     private static Action<string>? _handler;

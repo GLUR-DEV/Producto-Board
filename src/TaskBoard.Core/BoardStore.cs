@@ -20,6 +20,7 @@ public sealed partial class BoardStore
     private readonly object _gate = new();
     private readonly StoreRole _role;
     private readonly HybridClock _clock;
+    private readonly TimeProvider _time;
     private BoardDocument _doc;
     private long _seq, _version;
 
@@ -30,6 +31,7 @@ public sealed partial class BoardStore
     {
         _doc = Copy(document);
         _role = role;
+        _time = time ?? TimeProvider.System;
         _clock = new HybridClock(_doc.DeviceId, time);
         foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
         {
@@ -38,6 +40,8 @@ public sealed partial class BoardStore
         }
         foreach (var c in _doc.Categories) { _clock.Observe(c.Stamp); _seq = Math.Max(_seq, c.Seq ?? 0); }
         foreach (var p in _doc.Phrases) { _clock.Observe(p.Stamp); _seq = Math.Max(_seq, p.Seq ?? 0); }
+        foreach (var m in _doc.Medications) { _clock.Observe(m.Stamp); _seq = Math.Max(_seq, m.Seq ?? 0); }
+        foreach (var d in _doc.Doses) { _clock.Observe(d.Stamp); _seq = Math.Max(_seq, d.Seq ?? 0); }
         AddStarterPhrases(_doc);
         _clock.Observe(_doc.DailyDays.Stamp);
         _clock.Observe(_doc.DailyTime.Stamp);
@@ -79,8 +83,14 @@ public sealed partial class BoardStore
         return true;
     });
 
+    /// <summary>
+    /// Phone only: numbers already sent to the PC are not used again. The record with the highest one may have gone from
+    /// the board, and a change with a lower number would never be sent.
+    /// </summary>
+    internal void ContinueAfter(long lastPushedSeq) { lock (_gate) _seq = Math.Max(_seq, lastPushedSeq); }
+
     public long Version { get { lock (_gate) return _version; } }
-    public BoardDocument Snapshot() { lock (_gate) return Copy(_doc); }
+    public BoardDocument Snapshot() { lock (_gate) return CopyDocument(); }
     public string ToJson() { lock (_gate) return BoardSerializer.Serialize(_doc); }
 
     public Guid AddCard(CardRecord card) => Add(card, false);
@@ -226,11 +236,24 @@ public sealed partial class BoardStore
                 _clock.Observe(p.Stamp);
                 if (_role == StoreRole.Hub && result.Changed.Contains(p)) p.Seq = ++_seq;
             }
+            for (int i = 0; i < _doc.Medications.Count; i++)
+            {
+                var m = _doc.Medications[i];
+                _clock.Observe(m.Stamp);
+                if (_role == StoreRole.Hub && result.Changed.Contains(m)) _doc.Medications[i] = m with { Seq = ++_seq };
+            }
+            for (int i = 0; i < _doc.Doses.Count; i++)
+            {
+                var d = _doc.Doses[i];
+                _clock.Observe(d.Stamp);
+                if (_role == StoreRole.Hub && result.Changed.Contains(d)) _doc.Doses[i] = d with { Seq = ++_seq };
+            }
+            bool pruned = Prune();
             _clock.Observe(_doc.DailyDays.Stamp);
             _clock.Observe(_doc.DailyTime.Stamp);
             if (_role == StoreRole.Hub && result.Changed.Contains(_doc.DailyDays)) _doc.DailyDays.Seq = ++_seq;
             if (_role == StoreRole.Hub && result.Changed.Contains(_doc.DailyTime)) _doc.DailyTime.Seq = ++_seq;
-            return result.Changed.Count > 0;
+            return result.Changed.Count > 0 || pruned;
         }, remote: true);
         return log;
     }
@@ -242,6 +265,8 @@ public sealed partial class BoardStore
         all.DailyTasks.RemoveAll(c => !(c.Seq > seq));
         all.Categories.RemoveAll(c => !(c.Seq > seq));
         all.Phrases.RemoveAll(p => !(p.Seq > seq));
+        all.Medications.RemoveAll(m => !(m.Seq > seq));
+        all.Doses.RemoveAll(d => !(d.Seq > seq));
         if (!(all.DailyDays.Seq > seq)) all.DailyDays = new();
         if (!(all.DailyTime.Seq > seq)) all.DailyTime = new();
         return all;

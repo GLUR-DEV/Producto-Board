@@ -304,7 +304,8 @@ internal sealed partial class MainForm
     private void ShowSettings()
     {
         var (days, time) = DailySchedule.Of(Store.Snapshot());
-        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time, ShowPhrases);
+        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time, ShowPhrases,
+            Store.MedicationCount(), DeleteMedication);
         if (ShowModal(dialog) != DialogResult.OK) return;
 
         try
@@ -324,6 +325,16 @@ internal sealed partial class MainForm
         _message.Text = _settings.TrySave() ? "Settings saved" : "Could not save the settings file";
 
         if (dialog.OpenDailyTasks) EnterDailyMode();
+    }
+
+    /// <summary>True when the person confirmed and everything was deleted.</summary>
+    private bool DeleteMedication(Form owner)
+    {
+        if (MessageBox.Show(owner, "Delete all medication and its history, here and on your phone?\n\n"
+                + "Your phone deletes it the next time it syncs, and stops reminding you. This can't be undone.", "Task Board",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
+        Store.RemoveAllMedication();
+        return true;
     }
 
     private void ShowPhrases(Form owner)

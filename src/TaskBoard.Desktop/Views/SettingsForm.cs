@@ -6,7 +6,8 @@ namespace TaskBoard.Views;
 
 /// <summary>
 /// File > Settings: Run on startup, Minimize to tray when closed, and when the daily tasks are added
-/// to TODO (frequency, ticked weekdays and time of day), plus the "Change daily tasks" button.
+/// to TODO (frequency, ticked weekdays and time of day), plus the "Change daily tasks" button. When a phone has medication,
+/// it also says that a copy is kept here, without showing any of it.
 /// </summary>
 internal sealed class SettingsForm : Form
 {
@@ -23,7 +24,7 @@ internal sealed class SettingsForm : Form
     private bool _updating;   // true while the code (not the user) changes the drop-down or the day boxes
 
     public SettingsForm(bool runOnStartup, bool minimizeToTray, IReadOnlyCollection<DayOfWeek> dailyDays, TimeSpan dailyTime,
-        Action<Form> showPhrases)
+        Action<Form> showPhrases, int medications, Func<Form, bool> deleteMedication)
     {
         Text = "Settings";
         AutoScaleMode = AutoScaleMode.None;
@@ -34,7 +35,7 @@ internal sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Theme.Window;
         ForeColor = Theme.Text;
-        ClientSize = new Size(Dp(460), Dp(500));
+        ClientSize = new Size(Dp(460), Dp(medications > 0 ? 570 : 500));
 
         _startup.Checked = runOnStartup;
         _startup.Anchor = AnchorStyles.Left | AnchorStyles.Right;
@@ -157,6 +158,28 @@ internal sealed class SettingsForm : Form
         _phrases.Margin = new Padding(0, 0, 0, Dp(6));
         _phrases.Click += (_, _) => showPhrases(this);
 
+        var medicationHeading = new Label
+        {
+            Text = "Medication", AutoSize = true, Font = Theme.Header, ForeColor = Theme.Text, Margin = new Padding(0, Dp(10), 0, Dp(2)),
+            Visible = medications > 0
+        };
+        var medicationHint = new Label
+        {
+            Text = $"Medication from your phone is backed up here ({medications}). It is managed on the phone.",
+            AutoSize = true, MaximumSize = new Size(Dp(420), 0), ForeColor = Theme.TextMuted, Margin = new Padding(0, 0, 0, Dp(6)),
+            Visible = medications > 0
+        };
+        var deleteAll = new RoundedButton
+        {
+            Text = "Delete it everywhere...", Width = Dp(180), Height = Dp(30), Margin = new Padding(0, 0, 0, Dp(6)), Visible = medications > 0
+        };
+        deleteAll.Click += (_, _) =>
+        {
+            if (!deleteMedication(this)) return;
+            medicationHint.Text = "Deleted. Your phone deletes it when it syncs.";
+            deleteAll.Visible = false;
+        };
+
         _error.AutoSize = true;
         _error.ForeColor = Theme.Error;
         _error.Margin = Padding.Empty;
@@ -183,7 +206,7 @@ internal sealed class SettingsForm : Form
         buttons.Controls.Add(_save);
         buttons.Controls.Add(_cancel);
 
-        const int rows = 12;
+        const int rows = 15;
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -205,8 +228,11 @@ internal sealed class SettingsForm : Form
         root.Controls.Add(_changeDaily, 0, 7);
         root.Controls.Add(phrasesHeading, 0, 8);
         root.Controls.Add(_phrases, 0, 9);
-        root.Controls.Add(_error, 0, 10);
-        root.Controls.Add(buttons, 0, 11);
+        root.Controls.Add(medicationHeading, 0, 10);
+        root.Controls.Add(medicationHint, 0, 11);
+        root.Controls.Add(deleteAll, 0, 12);
+        root.Controls.Add(_error, 0, 13);
+        root.Controls.Add(buttons, 0, 14);
         Controls.Add(root);
 
         AcceptButton = _save;

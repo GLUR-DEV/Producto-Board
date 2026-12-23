@@ -28,6 +28,7 @@ public sealed class PhoneBoard : IDisposable
         IsNew = document is null;
         Warning = warning;
         Store = new BoardStore(document ?? BoardStore.CreateEmpty(), StoreRole.Client);
+        Store.ContinueAfter(SyncState.Load(SyncStatePath).LastPushedSeq);
         Autosave = new Autosave(Store, BoardPath);
         // A fresh board has its device id only in memory: write it now so it never changes.
         if (IsNew) Autosave.Flush(force: true);

@@ -10,7 +10,7 @@ namespace TaskBoard.Mobile;
 /// are only made in CreateWindow, and the pages anew for each window, because live sync can outlast one.
 /// </summary>
 public sealed class App(IServiceProvider services, PhoneBoard board, SyncController sync, SyncNotices notices,
-    IBackgroundSync background) : Microsoft.Maui.Controls.Application
+    IBackgroundSync background, MedReminders reminders) : Microsoft.Maui.Controls.Application
 {
     protected override Window CreateWindow(IActivationState? activationState)
     {
@@ -20,20 +20,30 @@ public sealed class App(IServiceProvider services, PhoneBoard board, SyncControl
         var boardViewModel = services.GetRequiredService<BoardPageViewModel>();
         var dailyViewModel = services.GetRequiredService<DailyTasksViewModel>();
         var backgroundViewModel = services.GetRequiredService<BackgroundSyncViewModel>();
+        var medsViewModel = services.GetRequiredService<MedsViewModel>();
         var pairing = services.GetRequiredService<PairingViewModel>();
 
         var window = new Window(root);
+        // Doses become due while the app is just showing
+        var clock = root.Dispatcher.CreateTimer();
+        clock.Interval = TimeSpan.FromSeconds(15);
+        clock.Tick += (_, _) => medsViewModel.Refresh();
         // In the foreground the app syncs on its own. Hidden, it saves at once and stops, unless live sync is on.
         window.Activated += async (_, _) =>
         {
             notices.SetVisible(true);
             boardViewModel.Refresh();
             backgroundViewModel.Refresh();
+            TimeZoneInfo.ClearCachedData(); // the phone may have travelled
+            reminders.Run(); // also plans them again after "Force stop", which removes the alarms
+            medsViewModel.Refresh();
+            clock.Start();
             await sync.StartAsync();
             await background.ApplyAsync(); // brings back what Android may have ended
         };
         window.Stopped += (_, _) =>
         {
+            clock.Stop();
             boardViewModel.CancelPendingDelete(); // hidden during the undo time: the card stays
             dailyViewModel.CancelPendingDelete();
             board.Flush();
@@ -42,9 +52,19 @@ public sealed class App(IServiceProvider services, PhoneBoard board, SyncControl
         };
         window.Destroying += (_, _) => scope.Dispose();
         _ = pairing.InitAsync();
-        // A taskboard:// link fills in the pairing fields and shows Settings. A notification may only open Settings.
+        // A taskboard:// link fills in the pairing fields and shows Settings. A notification opens Settings or the medication.
         PairLinkInbox.SetHandler(url => MainThread.BeginInvokeOnMainThread(async () =>
         {
+            if (url == PairLinkInbox.OpenMeds)
+            {
+                // Not over an editor, which may hold unsaved changes
+                if (root.Navigation.ModalStack.Count > 0) return;
+                var meds = scope.ServiceProvider.GetRequiredService<MedsPage>();
+                if (!root.Navigation.NavigationStack.Contains(meds)) await root.PushAsync(meds);
+                else while (root.CurrentPage != meds) await root.PopAsync();
+                medsViewModel.Seen(); // when it was showing already
+                return;
+            }
             if (url != PairLinkInbox.OpenSettings && !pairing.ApplyLink(url)) return;
             if (!root.Navigation.NavigationStack.Contains(settings)) await root.PushAsync(settings);
             else while (root.CurrentPage != settings) await root.PopAsync(); // the daily tasks may be on top

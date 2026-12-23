@@ -128,7 +128,8 @@ public static class SyncServer
     }
 
     private static long Cursor(BoardDocument d) => d.Cards.Concat(d.DailyTasks).Select(c => c.Seq)
-        .Concat(d.Categories.Select(c => c.Seq)).Concat(d.Phrases.Select(p => p.Seq)).Append(d.DailyDays.Seq).Append(d.DailyTime.Seq)
+        .Concat(d.Categories.Select(c => c.Seq)).Concat(d.Phrases.Select(p => p.Seq))
+        .Concat(d.Medications.Select(m => m.Seq)).Concat(d.Doses.Select(x => x.Seq)).Append(d.DailyDays.Seq).Append(d.DailyTime.Seq)
         .Max() ?? 0;
 
     private static string Reply(BoardStore store, long since)
@@ -143,6 +144,8 @@ public static class SyncServer
         d.DailyTasks.RemoveAll(c => Old(c.Seq));
         d.Categories.RemoveAll(c => Old(c.Seq));
         d.Phrases.RemoveAll(p => Old(p.Seq));
+        d.Medications = d.Medications.Where(m => !Old(m.Seq)).Select(m => m with { Seq = null }).ToList();
+        d.Doses = d.Doses.Where(x => !Old(x.Seq)).Select(x => x with { Seq = null }).ToList();
         if (Old(d.DailyDays.Seq)) d.DailyDays = new();
         if (Old(d.DailyTime.Seq)) d.DailyTime = new();
 

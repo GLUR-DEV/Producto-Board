@@ -31,7 +31,8 @@ public static class MauiProgram
         builder.Services.AddSingleton(sp =>
         {
             var sync = sp.GetRequiredService<SyncController>();
-            return new PairingViewModel(sp.GetRequiredService<PairingService>(), Dialogs.AskReplaceAsync,
+            return new PairingViewModel(sp.GetRequiredService<PairingService>(),
+                () => Dialogs.AskReplaceAsync(sp.GetRequiredService<PhoneBoard>().Store.Medication().Meds.Count > 0),
                 DeviceInfo.Current.Name, sync.PauseAsync, async () =>
                 {
                     await sync.ReconnectAsync();
@@ -58,9 +59,17 @@ public static class MauiProgram
             sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<SyncController>(),
             sp.GetRequiredService<PhoneSettings>(), sp.GetRequiredService<Notifications>()));
         builder.Services.AddSingleton<BackgroundSyncViewModel>();
+        builder.Services.AddSingleton<MedNotifications>();
+        builder.Services.AddSingleton(sp => new MedReminders(
+            sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<PhoneSettings>(), sp.GetRequiredService<MedNotifications>(),
+            Path.Combine(sp.GetRequiredService<PhoneBoard>().Folder, "med-reminders.json")));
+        builder.Services.AddSingleton(sp => new MedsViewModel(
+            sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<PhoneSettings>(), sp.GetRequiredService<MedReminders>(),
+            sp.GetRequiredService<MedNotifications>(), action => MainThread.BeginInvokeOnMainThread(action)));
         // One set of pages for each window
         builder.Services.AddScoped<DailyTasksPage>();
         builder.Services.AddScoped<PhrasesPage>();
+        builder.Services.AddScoped<MedsPage>();
         builder.Services.AddScoped<SettingsPage>();
         builder.Services.AddScoped<BoardTabs>();
         builder.Services.AddScoped(sp => new NavigationPage(sp.GetRequiredService<BoardTabs>())

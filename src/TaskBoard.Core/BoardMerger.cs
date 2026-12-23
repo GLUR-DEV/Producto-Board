@@ -45,10 +45,16 @@ public static class BoardMerger
             DailyTasks = Records(local.DailyTasks, incoming.DailyTasks, changed, log),
             Categories = Categories(local.Categories, incoming.Categories, changed, log),
             Phrases = PhraseList(local.Phrases, incoming.Phrases, changed, log),
+            Medications = Meds(local.Medications, incoming.Medications, changed),
+            Doses = Doses(local.Doses, incoming.Doses, changed),
             DailyDays = Value(local.DailyDays, incoming.DailyDays,
                 v => string.Join(",", v ?? new()), "dailyDays", changed, log),
             DailyTime = Value(local.DailyTime, incoming.DailyTime, v => v ?? "", "dailyTime", changed, log),
         };
+        // A medication deleted with its history takes it along on every device, also what arrives later
+        var gone = result.Medications.Where(m => m.HistoryRemoved).Select(m => m.Id).ToHashSet();
+        foreach (var dose in result.Doses.Where(d => gone.Contains(d.MedId))) changed.Remove(dose);
+        result.Doses.RemoveAll(d => gone.Contains(d.MedId));
         return new(result, changed, log);
     }
 
@@ -204,6 +210,42 @@ public static class BoardMerger
             if (mine is { Removed: false } && mine.Text != next.Text) log.Add(new(null, mine.Name, "phrase", mine.Text));
         }
         return all;
+    }
+
+    // Medication is not logged, because the log on the PC would show the names
+
+    private static List<MedRecord> Meds(List<MedRecord> local, List<MedRecord> incoming, HashSet<object> changed)
+    {
+        var all = local.ToDictionary(m => m.Id);
+        foreach (var next in incoming.Select(MedRules.Clean))
+        {
+            var mine = all.GetValueOrDefault(next.Id);
+            MedRecord winner;
+            if (mine is null) winner = next;
+            else if (mine.Removed || next.Removed) // removing wins over any edit, and taking the history along is final
+                winner = MedRules.Clean((mine.Removed && (!next.Removed || string.CompareOrdinal(mine.Stamp, next.Stamp) >= 0) ? mine : next) with
+                    { HistoryRemoved = mine.HistoryRemoved || next.HistoryRemoved });
+            else winner = Wins(next.Stamp, MedRules.Show(next), mine.Stamp, MedRules.Show(mine)) ? next : mine;
+            winner = winner with { Seq = mine?.Seq };
+            if (mine is not null && MedRules.Show(winner) == MedRules.Show(mine)) continue;
+            all[winner.Id] = winner;
+            changed.Add(winner);
+        }
+        return all.Values.ToList();
+    }
+
+    private static List<DoseRecord> Doses(List<DoseRecord> local, List<DoseRecord> incoming, HashSet<object> changed)
+    {
+        var all = local.ToDictionary(d => d.Id);
+        foreach (var theirs in incoming.Select(MedRules.Clean))
+        {
+            var mine = all.GetValueOrDefault(theirs.Id);
+            if (mine is not null && !Wins(theirs.Stamp, MedRules.Show(theirs), mine.Stamp, MedRules.Show(mine))) continue;
+            var next = theirs with { Seq = mine?.Seq };
+            all[next.Id] = next;
+            changed.Add(next);
+        }
+        return all.Values.ToList();
     }
 
     private static Stamped<T> Value<T>(Stamped<T> mine, Stamped<T> theirs, Func<T?, string> show,

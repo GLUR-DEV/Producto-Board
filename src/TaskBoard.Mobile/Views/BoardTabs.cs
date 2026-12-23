@@ -8,11 +8,13 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
 {
     private readonly BoardPageViewModel _viewModel;
     private readonly SettingsPage _settings;
+    private readonly MedsPage _medsPage;
+    private readonly MedsViewModel _meds;
     private bool _opening;
 
-    public BoardTabs(BoardPageViewModel viewModel, SettingsPage settings)
+    public BoardTabs(BoardPageViewModel viewModel, SettingsPage settings, MedsPage medsPage, MedsViewModel meds)
     {
-        (_viewModel, _settings) = (viewModel, settings);
+        (_viewModel, _settings, _medsPage, _meds) = (viewModel, settings, medsPage, meds);
         Title = "Task Board";
         BindingContext = viewModel;
         foreach (var status in Enum.GetValues<CardStatus>())
@@ -24,6 +26,9 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
         UnselectedTabColor = Palette.TextMuted;
         PlatformTabs.Configure(this);
 
+        var medsButton = new ToolbarItem { Command = new Command(async () => await OpenMedsAsync()), BindingContext = meds };
+        medsButton.SetBinding(MenuItem.TextProperty, nameof(MedsViewModel.ButtonText));
+        ToolbarItems.Add(medsButton);
         ToolbarItems.Add(new ToolbarItem { Text = "Sync now", Command = viewModel.SyncNowCommand });
         ToolbarItems.Add(new ToolbarItem { Text = "Settings", Command = new Command(async () => await OpenSettingsAsync()) });
     }
@@ -49,6 +54,44 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
             if (id is { } card) await CardViewPage.ShowAsync(Navigation, _viewModel, card);
             else if (await CardEditorPage.ShowAsync(Navigation, _viewModel.CreateEditor()!) == EditorResult.Saved)
                 CurrentPage = Children[0]; // new cards go to TODO
+        }
+        finally { _opening = false; }
+    }
+
+    private async Task OpenMedsAsync()
+    {
+        if (!Navigation.NavigationStack.Contains(_medsPage)) await Navigation.PushAsync(_medsPage);
+    }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _meds.PropertyChanged += OnMedsChanged;
+        Dispatcher.Dispatch(async () => await AskRemindersAsync());
+    }
+
+    protected override void OnDisappearing()
+    {
+        _meds.PropertyChanged -= OnMedsChanged;
+        base.OnDisappearing();
+    }
+
+    private async void OnMedsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MedsViewModel.NeedsChoice)) await AskRemindersAsync();
+    }
+
+    /// <summary>Medication came from the PC, after a new installation or from a second phone.</summary>
+    private async Task AskRemindersAsync()
+    {
+        if (_opening || !_meds.NeedsChoice || !IsShowing) return;
+        _opening = true;
+        try
+        {
+            bool here = await DisplayAlertAsync("Remind you on this phone?",
+                "Your board holds medication that was added on another phone or before the app was installed again. You can change this in Settings.",
+                "Remind me here", "Not on this phone");
+            await _meds.SetRemindersAsync(here);
         }
         finally { _opening = false; }
     }

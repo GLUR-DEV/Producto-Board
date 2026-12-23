@@ -43,4 +43,11 @@ public class MainActivity : MauiAppCompatActivity
 public class MainApplication(IntPtr handle, JniHandleOwnership ownership) : MauiApplication(handle, ownership)
 {
     protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();
+
+    public override void OnCreate()
+    {
+        base.OnCreate();
+        // Android allows this one only for a running app, not in the manifest
+        RegisterReceiver(new UnlockReceiver(), new IntentFilter(Intent.ActionUserPresent));
+    }
 }

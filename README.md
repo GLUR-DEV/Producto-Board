@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.2.3
+Current version: 1.3.0
 
 ## Features
 
@@ -22,6 +22,7 @@ Current version: 1.2.3
 - Import and export boards as JSON files.
 - Run on startup, and minimize to the system tray.
 - A built-in sync server that phones pair with.
+- Keeps a backup of the phone's medication, which you can delete everywhere.
 - Run a step's prompt in Claude Code, including prompts queued from the phone.
 
 ### Phone only
@@ -30,6 +31,7 @@ Current version: 1.2.3
 - Pair by QR code, link, or typed code.
 - Works offline: changes are kept and synced when the PC can be reached.
 - Optional background sync, with notifications for new cards and sync problems.
+- Medication tracking, with reminders and a warning when a medication runs low.
 
 ## Requirements
 - **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
@@ -65,12 +67,13 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 
 ### Import and export
 - **File > Import...** adds cards and daily tasks as copies, and can replace the daily schedule. You choose which parts to import.
-- **File > Export...** saves the board to a JSON file.
-- An older version of the app refuses to import a board file made with support for project folders, saved phrases, and running prompts.
+- **File > Export...** saves the board to a JSON file. Medication is never included.
+- An older version of the app refuses to import a board file made with support for medication.
 
 ### Settings, tray, and closing
 - File > Settings also has "Run on startup" and "Minimize to tray when closed".
 - "Saved phrases..." in File > Settings adds, changes, and removes saved phrases, and sets which are on by default.
+- When medication from a phone is backed up on the PC, File > Settings shows how many there are, without showing any of them. They are managed on the phone. "Delete it everywhere..." deletes all medication and its history after you confirm; the phone deletes it the next time it syncs and stops reminding you.
 - With the tray option on, closing the window hides the app in the tray. File > Exit always quits.
 - View > Status bar shows or hides the status bar. It is always shown when the app starts.
 - Help > About shows the version.
@@ -87,11 +90,15 @@ At the set time the PC removes the older copies and adds new ones to TODO, due t
 - Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
 - Tap a web or GitHub link in the card view, or use its Open button in the editor; you are asked whether to use the browser or stay in the app. File and folder paths can be seen and edited but not opened.
 - The status chip shows the sync state. Tap it for help or details when something is wrong. Pull down or tap Sync now to sync at once.
+- The medication button in the board's toolbar opens your medication. You can have up to 50 medications, each with up to 12 reminder times.
+- Medication reminders come from the phone itself, so they work without the PC and with background sync off. They are planned again after the phone restarts or the app is updated. Tapping a medication notification opens your medication.
+- When the board holds medication added on another phone or before the app was installed again, the app asks whether to remind you on this phone.
 
 ### Settings
 Open Settings from the board's toolbar. It has:
 - pairing, unpairing, and the phone's name
 - background sync and live sync
+- medication reminders on this phone, and the time to be told when medication runs low (10:00 AM by default)
 - the daily schedule, and "Change daily tasks" to add, edit, and delete daily tasks
 - "Change saved phrases" to add, change, and remove saved phrases, and set which are on by default
 - categories, to add or remove (cards that use a removed category keep it)
@@ -121,15 +128,16 @@ Each kind can be silenced separately in Android's settings. Turning off "Sync in
 The Sync window also lists paired phones, which you can revoke, and the last 50 sync events.
 
 **Good to know**
-- A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe them first. Unpairing keeps the board on the phone.
-- The PC and the phone must use the same sync protocol. A version with project folders, saved phrases, and running prompts does not sync with one without them, so update both.
+- A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe its board and medication first. Unpairing keeps the board on the phone.
+- The PC and the phone must use the same sync protocol. A version with medication does not sync with one without it, so update both.
 - Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins. Steps are merged one by one in the same way, so steps added or ticked on either side are kept.
+- Each medication and dose record is merged as a whole, and the later change wins, except that removing a medication wins over any edit.
 - The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
-- Replaced values and rejected records are logged on the PC in `sync-log.json` for 30 days.
+- Replaced values and rejected records are logged on the PC in `sync-log.json` for 30 days. Replaced medication values are not logged.
 
 ## Where data is kept
-- **PC:** `%AppData%\TaskBoard`. `board.json` holds the board and `settings.json` holds this PC's settings, which are never synced.
-- **Phone:** the app's private folder. The pairing token is kept in Android's secure storage. Uninstalling the app deletes the phone's board.
+- **PC:** `%AppData%\TaskBoard`. `board.json` holds the board, including the backup of the phone's medication, and `settings.json` holds this PC's settings, which are never synced.
+- **Phone:** the app's private folder. The pairing token is kept in Android's secure storage. Uninstalling the app deletes the phone's board and medication.
 
 ## Development
 
@@ -183,10 +191,10 @@ The version for all projects is in `Directory.Build.props`. For each phone relea
 
 | Folder | Contents |
 |---|---|
-| `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, and the sync client |
+| `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, medication, and the sync client |
 | `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's, step editor's, and saved phrases' logic for both apps, kept here so it can be tested without a phone |
 | `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
-| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, notifications, link opening, and token storage |
+| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, medication reminders, notifications, link opening, and token storage |
 | `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |
 | `tests/TaskBoard.Core.Tests` | Tests for board data, merging, and the schedule |
 | `tests/TaskBoard.Server.Tests` | Tests for pairing, the server, and the sync client |

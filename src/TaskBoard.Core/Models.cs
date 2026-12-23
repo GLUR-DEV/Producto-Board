@@ -54,8 +54,8 @@ public sealed class Stamped<T>
 
 public sealed class BoardDocument
 {
-    /// <summary>5 added steps, 6 added folders, phrases and running prompts. An older app refuses the file, because it would drop them.</summary>
-    public const int CurrentVersion = 6;
+    /// <summary>5 added steps, 6 added folders, phrases and running prompts, 7 added medication. An older app refuses the file, because it would drop them.</summary>
+    public const int CurrentVersion = 7;
 
     public int Version { get; set; } = CurrentVersion;
     public string DeviceId { get; set; } = "";
@@ -63,6 +63,8 @@ public sealed class BoardDocument
     public List<CardRecord> DailyTasks { get; set; } = new();
     public List<CategoryRecord> Categories { get; set; } = new();
     public List<PhraseRecord> Phrases { get; set; } = new();
+    public List<MedRecord> Medications { get; set; } = new();
+    public List<DoseRecord> Doses { get; set; } = new();
     public Stamped<List<DayOfWeek>> DailyDays { get; set; } = new();
     public Stamped<string> DailyTime { get; set; } = new();
 }

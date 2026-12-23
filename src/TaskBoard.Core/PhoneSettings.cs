@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace TaskBoard.Core;
 
-/// <summary>phone-settings.json: the PC this phone last paired with, the phone's name and the sync switches. No token here.</summary>
+/// <summary>phone-settings.json: the PC this phone last paired with, the phone's name, the sync switches and the medication reminders. No token here.</summary>
 public sealed class PhoneSettings
 {
     private readonly object _gate = new(); // background sync saves from its own threads
@@ -17,6 +17,11 @@ public sealed class PhoneSettings
     public bool BackgroundSync { get; set; }
     /// <summary>Keep the connection open while the app is closed. Only counts while BackgroundSync is on.</summary>
     public bool LiveSync { get; set; }
+
+    /// <summary>Medication reminders on this phone. Null until the person has chosen.</summary>
+    public bool? MedReminders { get; set; }
+    /// <summary>When the phone tells that a medication runs low, as HH:mm.</summary>
+    public string RefillTime { get; set; } = "10:00";
 
     /// <summary>When the PC stopped being reachable, or null while syncing works.</summary>
     public DateTimeOffset? FailingSince { get; set; }

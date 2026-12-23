@@ -39,6 +39,9 @@ public static class BoardSerializer
         }
         if (forExport)
         {
+            // An exported file is made to be passed on, so it never holds medication
+            root.Remove("medications");
+            root.Remove("doses");
             var phrases = root["phrases"]!.AsArray();
             foreach (var phrase in phrases.ToList())
                 if (phrase!["removed"]!.GetValue<bool>()) phrases.Remove(phrase);
@@ -50,7 +53,7 @@ public static class BoardSerializer
         return root.ToJsonString(Options);
     }
 
-    /// <summary>Reads versions 3 to 6. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
+    /// <summary>Reads versions 3 to 7. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
     /// <param name="classify">Version 3 resources have no kind, so the desktop supplies it.</param>
     public static BoardDocument Deserialize(string json, HybridClock clock,
         Func<string, ResourceKind> classify, List<string> rejected)
@@ -90,14 +93,37 @@ public static class BoardSerializer
             return result;
         }
 
+        List<T> ReadEach<T>(string name, Func<T, T> clean, Func<T, string> stamp)
+        {
+            var result = new List<T>();
+            foreach (var node in root[name] as JsonArray ?? new JsonArray())
+            {
+                if (node is not JsonObject item) continue;
+                try
+                {
+                    var record = clean(item.Deserialize<T>(Options)!);
+                    clock.Observe(stamp(record));
+                    result.Add(record);
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+                {
+                    rejected.Add($"{item["id"]}: {ex.Message}");
+                }
+            }
+            return result;
+        }
+
         var cards = Read("cards");
         var daily = Read("dailyTasks");
-        root.Remove("cards");
-        root.Remove("dailyTasks");
+        var meds = ReadEach<MedRecord>("medications", MedRules.Clean, m => m.Stamp);
+        var doses = ReadEach<DoseRecord>("doses", MedRules.Clean, d => d.Stamp);
+        foreach (string list in new[] { "cards", "dailyTasks", "medications", "doses" }) root.Remove(list);
         var document = root.Deserialize<BoardDocument>(Options)!;
         document.Version = BoardDocument.CurrentVersion;
         document.Cards = cards;
         document.DailyTasks = daily;
+        document.Medications = meds.DistinctBy(m => m.Id).ToList();
+        document.Doses = doses.DistinctBy(d => d.Id).ToList();
         document.Phrases = (document.Phrases ?? new()).Where(p => p is not null).DistinctBy(p => p.Id).ToList();
         foreach (var p in document.Phrases)
         {
