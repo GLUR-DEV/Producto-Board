@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.3.1
+Current version: 1.3.2
 
 ## Features
 
@@ -59,7 +59,7 @@ Current version: 1.3.1
 - **Edit:** select a card and press F2, or right-click it and choose Edit card.
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
 - **Move:** drag a card to another column. Its place in the column is automatic.
-- **Open links:** click a resource link or the GitHub link on a card or in its view, or the project folder in its view. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
+- **Open links:** click a resource link, the GitHub link, or the project folder on a card or in its view. A long folder path is shortened in the middle on the card. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
 
 ### Daily tasks
 Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.

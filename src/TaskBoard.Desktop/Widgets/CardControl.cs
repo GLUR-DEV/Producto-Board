@@ -20,7 +20,8 @@ internal static class DragContext
 }
 
 /// <summary>
-/// A rounded card: grip, category, title, description, resource links, GitHub link, steps done, priority label and date.
+/// A rounded card: grip, category, title, description, resource links, GitHub link, project folder, steps done,
+/// priority label and date.
 /// Its height always follows from its width and its text.
 /// </summary>
 internal sealed class CardControl : Control
@@ -30,11 +31,11 @@ internal sealed class CardControl : Control
 
     private readonly record struct Metrics(
         Rectangle Category, Rectangle Title, Rectangle Description,
-        Rectangle[] Links, Rectangle Toggle, Rectangle GitHub,
+        Rectangle[] Links, Rectangle Toggle, Rectangle GitHub, Rectangle Folder,
         Rectangle Steps, Rectangle Pill, Rectangle Date, int Height);
 
-    /// <summary>The clickable parts of a card: the GitHub link, a resource link (by index) or the +N toggle.</summary>
-    private enum Part { None, GitHub, Resource, Toggle }
+    /// <summary>The clickable parts of a card: the GitHub link, the project folder, a resource link (by index) or the +N toggle.</summary>
+    private enum Part { None, GitHub, Folder, Resource, Toggle }
 
     private readonly record struct Target(Part Part, int Index = 0);
 
@@ -191,6 +192,15 @@ internal sealed class CardControl : Control
             y += height + Dp(4);
         }
 
+        var folder = Rectangle.Empty;
+        if (Item.Folder.Length > 0)
+        {
+            int height = LineHeight(Theme.Body);
+            int textWidth = Math.Min(contentWidth, TextWidth(Item.Folder, Theme.Body));
+            folder = new Rectangle(left, y, textWidth, height);
+            y += height + Dp(4);
+        }
+
         var steps = Rectangle.Empty;
         if (Item.StepsText.Length > 0)
         {
@@ -207,7 +217,7 @@ internal sealed class CardControl : Control
         int dateLeft = pill.Right + Dp(8);
         var date = new Rectangle(dateLeft, y, Math.Max(0, left + contentWidth - dateLeft), pillHeight);
 
-        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, steps, pill, date,
+        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, folder, steps, pill, date,
             y + pillHeight + padV);
     }
 
@@ -233,10 +243,12 @@ internal sealed class CardControl : Control
 
     private bool HasValidLink => GitHubRepo.IsValid(Item.GitHub.Trim());
 
+    private bool HasValidFolder => ResourceOpener.IsPath(Item.Folder);
+
     /// <summary>True when the resource is a web link or a file/folder path (only the text is checked, never the disk).</summary>
     private bool ResourceIsValid(int index) => ResourceOpener.IsValidTarget(Item.Resources[index].Url);
 
-    /// <summary>The clickable part under the point (a GitHub link only counts when it is valid).</summary>
+    /// <summary>The clickable part under the point (a GitHub link or project folder only counts when it is valid).</summary>
     private Target HitTest(Point point)
     {
         var m = GetMetrics(Width);
@@ -249,6 +261,8 @@ internal sealed class CardControl : Control
             return new Target(Part.Toggle);
         if (HasValidLink && !m.GitHub.IsEmpty && m.GitHub.Contains(point))
             return new Target(Part.GitHub);
+        if (HasValidFolder && !m.Folder.IsEmpty && m.Folder.Contains(point))
+            return new Target(Part.Folder);
         return default;
     }
 
@@ -321,6 +335,16 @@ internal sealed class CardControl : Control
                 link && _hoverTarget.Part == Part.GitHub ? Theme.BodyUnderline : Theme.Body, m.GitHub,
                 link ? Theme.Accent : Theme.TextDim,
                 Flags | TextFormatFlags.EndEllipsis);
+        }
+
+        if (!m.Folder.IsEmpty)
+        {
+            bool link = HasValidFolder;
+            // A long path loses its middle, so the drive and the last folder stay readable
+            TextRenderer.DrawText(g, Item.Folder,
+                link && _hoverTarget.Part == Part.Folder ? Theme.BodyUnderline : Theme.Body, m.Folder,
+                link ? Theme.Accent : Theme.TextDim,
+                Flags | TextFormatFlags.SingleLine | TextFormatFlags.PathEllipsis);
         }
 
         if (!m.Steps.IsEmpty)
@@ -423,6 +447,9 @@ internal sealed class CardControl : Control
                 break;
             case Part.GitHub:
                 LinkActions.OpenRepo(FindForm(), Item.GitHub.Trim());
+                break;
+            case Part.Folder:
+                LinkActions.OpenResource(FindForm(), Item.Folder);
                 break;
         }
     }
