@@ -42,6 +42,7 @@ public static class BoardSerializer
             // An exported file is made to be passed on, so it never holds medication
             root.Remove("medications");
             root.Remove("doses");
+            root.Remove("dailyRun");
             var phrases = root["phrases"]!.AsArray();
             foreach (var phrase in phrases.ToList())
                 if (phrase!["removed"]!.GetValue<bool>()) phrases.Remove(phrase);

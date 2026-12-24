@@ -219,6 +219,8 @@ internal sealed partial class MainForm : Form
     private void OnSaved(bool ok)
     {
         if (InvokeRequired) { BeginInvoke(() => OnSaved(ok)); return; }
+        // Adding daily tasks saves the board a moment later, and that must not hide the message about them
+        if (ok && _dailyNews.Length > 0 && _message.Text == _dailyNews) return;
         _message.Text = ok ? "Saved" : "Not saved, retrying";
         _message.ForeColor = ok ? Theme.Text : Theme.Error;
     }
@@ -243,6 +245,7 @@ internal sealed partial class MainForm : Form
             if (_firstRun) BoardFileDialogs.FirstRun(this, _session);
         });
         UpdateQueue();
+        RunDaily();
     }
 
     private void AdjustSplitters()

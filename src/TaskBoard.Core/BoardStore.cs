@@ -140,13 +140,46 @@ public sealed partial class BoardStore
     public void Delete(Guid id, bool daily = false) =>
         Commit(() => Tombstone(daily ? _doc.DailyTasks : _doc.Cards, id));
 
+    /// <summary>
+    /// PC only: runs the daily tasks if a scheduled moment has passed since the last run, however long ago. The new cards
+    /// and the record of the run are saved together, so a crash can neither repeat nor lose a run.
+    /// </summary>
+    /// <returns>The scheduled moment and the number of cards added, or null when nothing was due.</returns>
+    public (DateTime At, int Added)? RunDaily(DateTime now)
+    {
+        (DateTime, int)? result = null;
+        Commit(() =>
+        {
+            var (due, next) = DailySchedule.Check(_doc, now);
+            if (due is null && next == _doc.DailyRun) return false;
+            _doc.DailyRun = next;
+            if (due is not { } at) return true;
+            ReplaceCopies(DateOnly.FromDateTime(now));
+            result = (at, _doc.DailyTasks.Count(t => t.Deleted is null));
+            return true;
+        });
+        return result;
+    }
+
+    /// <summary>
+    /// After a change to the schedule, in the same commit: a moment of the new schedule that already passed is not made up.
+    /// One that was missed under the old schedule stays due.
+    /// </summary>
+    private void TrackSchedule()
+    {
+        if (_role != StoreRole.Hub) return;
+        var (due, next) = DailySchedule.Check(_doc, _time.GetLocalNow().DateTime);
+        if (due is null) _doc.DailyRun = next;
+    }
+
     /// <summary>The daily run: removes the old copies in every column and adds fresh ones.</summary>
-    public void ReplaceDailyCopies(DateOnly today) => Commit(() =>
+    public void ReplaceDailyCopies(DateOnly today) => Commit(() => ReplaceCopies(today));
+
+    private bool ReplaceCopies(DateOnly today)
     {
         var tasks = _doc.DailyTasks.Where(t => t.Deleted is null).ToList();
-        var ids = tasks.Select(t => t.Id).ToHashSet();
-        var old = _doc.Cards.Where(c => c.Deleted is null && c.DailySourceId is Guid s && ids.Contains(s))
-            .Select(c => c.Id).ToList();
+        // Also those of a daily task that was deleted since
+        var old = _doc.Cards.Where(c => c.Deleted is null && c.DailySourceId is not null).Select(c => c.Id).ToList();
         foreach (var id in old) Tombstone(_doc.Cards, id);
         foreach (var task in tasks)
         {
@@ -157,8 +190,8 @@ public sealed partial class BoardStore
             foreach (var step in card.Steps) (step.Done, step.LastRun) = (false, null);
             Insert(_doc.Cards, card);
         }
-        return tasks.Count > 0;
-    });
+        return tasks.Count > 0 || old.Count > 0;
+    }
 
     /// <summary>Null leaves that part as it is, so an edit to one never overwrites the other.</summary>
     public void SetSchedule(IEnumerable<DayOfWeek>? days, string? time) => Commit(() =>
@@ -175,6 +208,7 @@ public sealed partial class BoardStore
             _doc.DailyTime = new() { Value = time, Stamp = _clock.Next(), Seq = ++_seq };
             changed = true;
         }
+        if (changed) TrackSchedule();
         return changed;
     });
 
@@ -248,6 +282,7 @@ public sealed partial class BoardStore
                 _clock.Observe(d.Stamp);
                 if (_role == StoreRole.Hub && result.Changed.Contains(d)) _doc.Doses[i] = d with { Seq = ++_seq };
             }
+            if (result.Changed.Contains(_doc.DailyDays) || result.Changed.Contains(_doc.DailyTime)) TrackSchedule();
             bool pruned = Prune();
             _clock.Observe(_doc.DailyDays.Stamp);
             _clock.Observe(_doc.DailyTime.Stamp);
@@ -269,6 +304,7 @@ public sealed partial class BoardStore
         all.Doses.RemoveAll(d => !(d.Seq > seq));
         if (!(all.DailyDays.Seq > seq)) all.DailyDays = new();
         if (!(all.DailyTime.Seq > seq)) all.DailyTime = new();
+        all.DailyRun = null;
         return all;
     }
 

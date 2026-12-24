@@ -20,14 +20,17 @@ public sealed record CardDisplay(Guid Id, string Title, string CategoryText, str
         + (HasSteps ? $" {StepsText}{(StepsText.Contains('/') ? " done" : "")}." : "")
         + (IsQueued ? " A prompt is queued for the PC." : "");
 
-    /// <summary>Same wording as the desktop card. Overdue means TODO or DOING with a due date before today.</summary>
+    /// <summary>Same wording as the desktop card. Overdue means TODO or DOING with a due date before today.
+    /// A card of a daily task never is: it stays until the next run replaces it.</summary>
     public static CardDisplay From(CardRecord card, DateOnly today)
     {
         string Date(DateOnly d) => d.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
 
+        bool daily = card.DailySourceId is not null;
         bool dueToday = card.IsSameDay && card.DueDate == today;
-        bool overdue = card.Status != CardStatus.Done && !dueToday && card.DueDate < today;
+        bool overdue = card.Status != CardStatus.Done && !daily && !dueToday && card.DueDate < today;
         string date = card.Status == CardStatus.Done ? $"Done {Date(card.CompletedDate ?? card.DueDate)}"
+            : daily ? "Daily"
             : dueToday ? "Due today"
             : overdue ? $"Overdue {Date(card.DueDate)}"
             : $"Due {Date(card.DueDate)}";

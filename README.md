@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.3.3
+Current version: 1.4.0
 
 ## Features
 
@@ -14,7 +14,7 @@ Current version: 1.3.3
 - Cards sort themselves: TODO and DOING by priority, then due date, then title; DONE by most recently completed. The order is the same on the PC and the phone.
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - A "same day / daily" card is due the day it is created and shows "Due today". A TODO or DOING card past its due date shows "Overdue" and the date.
-- Daily tasks: a list of tasks that the PC copies to TODO on a schedule you choose.
+- Daily tasks: a list of tasks that the PC copies to TODO on a schedule you choose. Each run replaces the cards of the run before. These cards show "Daily" instead of a due date and are never overdue.
 - Categories you use are remembered and offered in the card editor.
 - Medication: today's doses, all medication, and a year of history, synced between the PC and the phone. Only the phone reminds you.
 - Changes are saved automatically.
@@ -70,7 +70,11 @@ Current version: 1.3.3
 ### Daily tasks
 Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.
 
-At the set time the PC removes the older copies and adds new ones to TODO, due that day. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked and their prompts run on the copies, not on the daily task itself. Task Board must be running on the PC at that time (it can be in the tray); a time missed by more than 2 minutes is skipped.
+At the set time the PC removes the older copies from every column, including DONE and those of daily tasks you have deleted, and adds new ones to TODO. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked and their prompts run on the copies, not on the daily task itself. Changes to a copy, ticked steps, and queued prompts go with it.
+
+- **Missed runs:** if Task Board was closed or the PC was off or asleep at the set time, the tasks are added as soon as it runs again, even on a later day. Several missed runs add one set of cards. The status bar says when they were added late.
+- **Open windows:** a run waits while a card or dialog is open on the PC.
+- **Changes:** new, edited, and deleted daily tasks take effect at the next run. A new schedule starts at its next set time; a time that has already passed that day is not made up.
 
 ### Medication
 Choose View > Medication, or press Ctrl+M. The window stays open next to the board. Names and doses are only shown there, never on the board or in the tray.

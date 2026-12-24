@@ -13,10 +13,7 @@ internal sealed partial class MainForm
 
     private TaskItem? _selected;
     private bool _dailyMode;
-    private DateTime _lastDailyRun;
     private DateTime _lastSeenToday = DateTime.Today;
-    private string _scheduleKey = "";
-    private bool _dailyPending;
     private bool _refreshPending;     // another device changed the board while a dialog or drag was open
     private int _modalDepth;
     private readonly PromptRunner _runner;
@@ -24,6 +21,7 @@ internal sealed partial class MainForm
     private readonly Core.PromptQueue _queue = new();
     private PromptQueueForm? _queueForm;
     private MedicationForm? _medication;
+    private string _dailyNews = "";   // the last message about daily tasks, which "Saved" does not replace
     private bool _viewing;            // the card view does not hold up the board, so it is not in _modalDepth
 
     private bool IsBusy => _modalDepth > 0 || DragContext.Item is not null;
@@ -49,7 +47,6 @@ internal sealed partial class MainForm
     {
         _refreshPending = false;
         var board = Store.Snapshot();
-        UpdateSchedule(board);
         if (_dailyMode)
         {
             var tasks = WithGit(CardMapper.Daily(board));
@@ -156,16 +153,6 @@ internal sealed partial class MainForm
             + $"  |  {Count(Core.CardStatus.Doing)} DOING  |  {Count(Core.CardStatus.Done)} DONE";
     }
 
-    /// <summary>A new schedule, from here or a phone, never makes up a moment that already passed.</summary>
-    private void UpdateSchedule(Core.BoardDocument board)
-    {
-        var (days, time) = DailySchedule.Of(board);
-        string key = $"{string.Join(",", days)} {time}";
-        if (key == _scheduleKey) return;
-        _scheduleKey = key;
-        _lastDailyRun = DailySchedule.LastOccurrence(DateTime.Now, days, time) ?? DateTime.MinValue;
-    }
-
     private DialogResult ShowModal(Form dialog)
     {
         _modalDepth++;
@@ -230,6 +217,7 @@ internal sealed partial class MainForm
         }
         finally { _viewing = false; }
         if (_refreshPending) RefreshCurrent();
+        RunDaily();   // it waited for the view to close
     }
 
     private void OnUi(Action action)
@@ -307,29 +295,29 @@ internal sealed partial class MainForm
     private void OnDailyTick(object? sender, EventArgs e)
     {
         RefreshRepos(TimeSpan.FromMinutes(1));
-        var now = DateTime.Now;
-        var (days, time) = DailySchedule.Of(Store.Snapshot());
-        if (DailySchedule.LastOccurrence(now, days, time) is { } at && at > _lastDailyRun)
-        {
-            _lastDailyRun = at;
-            if (now - at <= DailySchedule.Grace) _dailyPending = true;
-        }
+        RunDaily();
         if (IsBusy) return;
-
-        if (_dailyPending)
-        {
-            _dailyPending = false;
-            _lastSeenToday = DateTime.Today;
-            int count = Store.Snapshot().DailyTasks.Count(t => t.Deleted is null);
-            if (count == 0) return;
-            Store.ReplaceDailyCopies(DateOnly.FromDateTime(DateTime.Today));
-            _message.Text = $"Added {count} daily {(count == 1 ? "task" : "tasks")} to TODO";
-        }
-        else if (_refreshPending || DateTime.Today != _lastSeenToday)
+        if (_refreshPending || DateTime.Today != _lastSeenToday)
         {
             _lastSeenToday = DateTime.Today;
             RefreshCurrent();
         }
+    }
+
+    /// <summary>
+    /// Replaces the daily cards when that is due, also when the moment passed while Task Board was closed. Waits while a
+    /// dialog or card view is open or a card is dragged; the store remembers that the run is still due.
+    /// </summary>
+    private void RunDaily()
+    {
+        if (IsBusy || _viewing) return;
+        var now = DateTime.Now;
+        if (Store.RunDaily(now) is not { Added: > 0 } run) return;
+        string added = $"Added {run.Added} daily {(run.Added == 1 ? "task" : "tasks")} to TODO";
+        bool late = now - run.At > DailySchedule.Grace;
+        _message.ForeColor = Theme.Text;
+        _message.Text = _dailyNews = !late ? added
+            : $"{added} late (scheduled for {run.At.ToString(run.At.Date == now.Date ? "h:mm tt" : "dddd h:mm tt")})";
     }
 
     // ---- Settings and categories --------------------------------------------

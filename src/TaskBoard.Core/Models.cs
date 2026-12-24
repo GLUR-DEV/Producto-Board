@@ -67,4 +67,7 @@ public sealed class BoardDocument
     public List<DoseRecord> Doses { get; set; } = new();
     public Stamped<List<DayOfWeek>> DailyDays { get; set; } = new();
     public Stamped<string> DailyTime { get; set; } = new();
+
+    /// <summary>PC only. Null until the schedule was first looked at.</summary>
+    public DailyRun? DailyRun { get; set; }
 }

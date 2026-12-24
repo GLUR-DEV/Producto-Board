@@ -238,6 +238,7 @@ internal sealed class CardControl : Control
             if (DailyTemplate) return "Daily";
             if (Item.Status == CardStatus.Done)
                 return $"Done {(Item.CompletedDate ?? Item.DueDate):dd MMM yyyy}";
+            if (Item.DailySourceId is not null) return "Daily";
             // A same day card is "Due today" on the day it was created and shows the normal date afterwards.
             if (Item.IsSameDay && Item.DueDate.Date == DateTime.Today)
                 return "Due today";
@@ -246,8 +247,8 @@ internal sealed class CardControl : Control
         }
     }
 
-    /// <summary>A TODO or DOING card whose due date is before today. Daily templates and DONE cards never are.</summary>
-    private bool IsOverdue => !DailyTemplate && Item.Status != CardStatus.Done && Item.DueDate.Date < DateTime.Today;
+    /// <summary>A TODO or DOING card whose due date is before today. Daily tasks, their cards and DONE cards never are.</summary>
+    private bool IsOverdue => !DailyTemplate && Item.DailySourceId is null && Item.Status != CardStatus.Done && Item.DueDate.Date < DateTime.Today;
 
     private bool HasValidLink => GitHubRepo.IsValid(Item.GitHub.Trim());
 

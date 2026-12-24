@@ -41,6 +41,7 @@ public static class BoardMerger
         var result = new BoardDocument
         {
             DeviceId = local.DeviceId,
+            DailyRun = local.DailyRun,
             Cards = Records(local.Cards, incoming.Cards, changed, log),
             DailyTasks = Records(local.DailyTasks, incoming.DailyTasks, changed, log),
             Categories = Categories(local.Categories, incoming.Categories, changed, log),
