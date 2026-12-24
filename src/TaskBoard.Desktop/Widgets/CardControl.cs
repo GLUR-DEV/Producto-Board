@@ -20,8 +20,8 @@ internal static class DragContext
 }
 
 /// <summary>
-/// A rounded card: grip, category, title, description, resource links, GitHub link, project folder, steps done,
-/// priority label and date.
+/// A rounded card: grip, category, title, description, resource links, GitHub link, project folder, Git info,
+/// steps done, priority label and date.
 /// Its height always follows from its width and its text.
 /// </summary>
 internal sealed class CardControl : Control
@@ -32,7 +32,7 @@ internal sealed class CardControl : Control
     private readonly record struct Metrics(
         Rectangle Category, Rectangle Title, Rectangle Description,
         Rectangle[] Links, Rectangle Toggle, Rectangle GitHub, Rectangle Folder,
-        Rectangle Steps, Rectangle Pill, Rectangle Date, int Height);
+        Rectangle Git, Rectangle Steps, Rectangle Pill, Rectangle Date, int Height);
 
     /// <summary>The clickable parts of a card: the GitHub link, the project folder, a resource link (by index) or the +N toggle.</summary>
     private enum Part { None, GitHub, Folder, Resource, Toggle }
@@ -201,6 +201,14 @@ internal sealed class CardControl : Control
             y += height + Dp(4);
         }
 
+        var git = Rectangle.Empty;
+        if (Item.Git is not null)
+        {
+            int height = LineHeight(Theme.Small);
+            git = new Rectangle(left, y, contentWidth, height);
+            y += height + Dp(4);
+        }
+
         var steps = Rectangle.Empty;
         if (Item.StepsText.Length > 0)
         {
@@ -217,7 +225,7 @@ internal sealed class CardControl : Control
         int dateLeft = pill.Right + Dp(8);
         var date = new Rectangle(dateLeft, y, Math.Max(0, left + contentWidth - dateLeft), pillHeight);
 
-        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, folder, steps, pill, date,
+        return new Metrics(category, title, description, linkRects.ToArray(), toggle, gitHub, folder, git, steps, pill, date,
             y + pillHeight + padV);
     }
 
@@ -345,6 +353,18 @@ internal sealed class CardControl : Control
                 link && _hoverTarget.Part == Part.Folder ? Theme.BodyUnderline : Theme.Body, m.Folder,
                 link ? Theme.Accent : Theme.TextDim,
                 Flags | TextFormatFlags.SingleLine | TextFormatFlags.PathEllipsis);
+        }
+
+        if (Item.Git is { } git && !m.Git.IsEmpty)
+        {
+            // A long branch name is cut, so the tag and the changes stay readable
+            int branchWidth = Math.Min(TextWidth(git.Branch, Theme.Small),
+                Math.Max(Dp(30), m.Git.Width - TextWidth(git.Rest, Theme.Small)));
+            TextRenderer.DrawText(g, git.Branch, Theme.Small, m.Git with { Width = branchWidth }, Theme.TextDim,
+                Flags | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, git.Rest, Theme.Small,
+                new Rectangle(m.Git.Left + branchWidth, m.Git.Top, Math.Max(0, m.Git.Width - branchWidth), m.Git.Height),
+                Theme.TextDim, Flags | TextFormatFlags.EndEllipsis);
         }
 
         if (!m.Steps.IsEmpty)

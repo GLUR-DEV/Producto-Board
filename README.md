@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.3.2
+Current version: 1.3.3
 
 ## Features
 
@@ -25,6 +25,7 @@ Current version: 1.3.2
 - A built-in sync server that phones pair with.
 - Delete all medication everywhere from Settings.
 - Run a step's prompt in Claude Code, including prompts queued from the phone.
+- See the branch, latest tag, and uncommitted changes of a card's Git repository.
 
 ### Phone only
 - Swipe cards between columns, and undo a delete for 5 seconds.
@@ -36,6 +37,7 @@ Current version: 1.3.2
 
 ## Requirements
 - **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
+- **Git info on cards:** Git for Windows.
 - **Phone:** Android 10 (API 29) or newer. Phones only, portrait only.
 - **Sync:** Tailscale on the PC and the phone, signed in to the same account.
 
@@ -60,6 +62,10 @@ Current version: 1.3.2
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
 - **Move:** drag a card to another column. Its place in the column is automatic.
 - **Open links:** click a resource link, the GitHub link, or the project folder on a card or in its view. A long folder path is shortened in the middle on the card. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
+- **Git info:** a card shows the branch, the latest tag, and the number of uncommitted files of the repository in its project folder, and its view lists them in full. If the folder is not a Git repository on this PC, the card shows the default branch and latest tag of its GitHub repository instead.
+  - The project folder is read again when you return to Task Board, and every minute while the board is open. GitHub is asked at most every 10 minutes.
+  - Git only reads: nothing is fetched or changed. In a project folder, the latest tag is the nearest one behind the current commit. On GitHub, it is the highest version.
+  - A private GitHub repository needs Git to be signed in to GitHub already. Task Board never asks for a sign-in.
 
 ### Daily tasks
 Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.

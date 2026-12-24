@@ -13,11 +13,13 @@ internal sealed class CardViewForm : Form
     private readonly CardPageViewModel _card;
     private readonly Action<Action> _guarded;
     private readonly Func<Form, Guid, bool, Task> _run;
+    private readonly RepoWatch _repos;
     private readonly VerticalScrollPanel _scroll = new() { Dock = DockStyle.Fill, BackColor = Theme.Window };
     private readonly TextBox _newStep = new();
     private readonly RoundedButton _add = new();
     private readonly ContextMenuStrip _menu = new() { ShowImageMargin = false, Renderer = new DarkToolStripRenderer() };
     private readonly List<StepRowControl> _rows = [];
+    private IReadOnlyList<string> _gitLines = [];
     private bool _rebuildPending;
     private bool _dialogOpen;
     private bool _laying;
@@ -32,9 +34,10 @@ internal sealed class CardViewForm : Form
     /// <param name="card">Disposed by the caller.</param>
     /// <param name="guarded">Runs something that shows another dialog, so the board waits with its own work.</param>
     /// <param name="run">Runs the prompt of the step with this id in Claude Code. True asks for a new tab.</param>
-    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, bool, Task> run)
+    /// <param name="repos">The Git info of the card's repository. The board keeps it up to date.</param>
+    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, bool, Task> run, RepoWatch repos)
     {
-        (_card, _guarded, _run) = (card, guarded, run);
+        (_card, _guarded, _run, _repos) = (card, guarded, run, repos);
         AutoScaleMode = AutoScaleMode.None;
         MaximizeBox = MinimizeBox = ShowInTaskbar = ShowIcon = false;
         StartPosition = FormStartPosition.CenterParent;
@@ -81,6 +84,7 @@ internal sealed class CardViewForm : Form
         _scroll.ClientSizeChanged += (_, _) => Arrange();
         _dragScroll.Tick += (_, _) => ScrollWhileDragging();
         _card.Refreshed += OnRefreshed;
+        _repos.Changed += OnReposChanged;
         Rebuild();
     }
 
@@ -99,6 +103,22 @@ internal sealed class CardViewForm : Form
             if (_dragged is not null) { _rebuildAfterDrag = true; return; } // it would remove the step under the mouse
             if (!CloseIfGone()) Rebuild();
         });
+    }
+
+    /// <summary>The Git lines as they are now. Empty for a card without a repository.</summary>
+    private IReadOnlyList<string> GitLines()
+    {
+        string folder = _card.Card.Folder, repo = _card.Card.GitHub;
+        if (_repos.Info(folder, repo) is { } info) return info.Lines;
+        // A project folder does not have to be a repository, so only a GitHub repository is missed
+        if (!Core.GitHubRepo.IsValid(repo.Trim())) return [];
+        return [_repos.IsFirstRead(folder, repo) ? "Reading Git info..."
+            : "No Git info. Check that Git is installed, that you are online, and that Git can open this repository."];
+    }
+
+    private void OnReposChanged()
+    {
+        if (!GitLines().SequenceEqual(_gitLines)) OnRefreshed();
     }
 
     /// <summary>With another dialog on top this waits until that one closes.</summary>
@@ -152,6 +172,9 @@ internal sealed class CardViewForm : Form
         string repo = card.GitHub.Trim();
         if (repo.Length > 0)
             Add(Link(repo, Core.GitHubRepo.IsValid(repo), () => LinkActions.OpenRepo(this, repo)), 4);
+        _gitLines = GitLines();
+        for (int i = 0; i < _gitLines.Count; i++)
+            Add(new WrapText(_gitLines[i], Theme.Body, Theme.TextMuted), 4, before: i == 0 ? 6 : 0);
 
         Add(new Panel { BackColor = Theme.Line, Height = 1 }, 10, before: 10);
         Add(new WrapText(_card.StepsTitle, Theme.CardTitle, Theme.TextMuted), 8);
@@ -356,6 +379,7 @@ internal sealed class CardViewForm : Form
         if (disposing)
         {
             _card.Refreshed -= OnRefreshed;
+            _repos.Changed -= OnReposChanged;
             _menu.Dispose();
             _dragScroll.Dispose();
         }

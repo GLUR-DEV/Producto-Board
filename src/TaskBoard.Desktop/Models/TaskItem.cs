@@ -40,6 +40,10 @@ public sealed class TaskItem
 
     /// <summary>For display only, such as "2/5 steps  |  Queued". The steps themselves stay in the store.</summary>
     public string StepsText { get; init; } = "";
+
+    /// <summary>For display only: the Git info of the project folder or GitHub repository. Null while it is not known.</summary>
+    [JsonIgnore]
+    public Core.RepoInfo? Git { get; set; }
     public DateTime DueDate { get; set; } = DateTime.Today;
 
     /// <summary>

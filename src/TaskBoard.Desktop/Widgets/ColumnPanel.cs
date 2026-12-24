@@ -121,6 +121,21 @@ internal sealed class ColumnPanel : Control
             card.IsSelected = ReferenceEquals(card.Item, selected);
     }
 
+    /// <summary>Shows newly read Git info without building the cards again.</summary>
+    public void UpdateGit(Func<TaskItem, Core.RepoInfo?> infoFor)
+    {
+        bool changed = false;
+        foreach (var card in _cards)
+        {
+            var info = infoFor(card.Item);
+            if (info == card.Item.Git) continue;
+            card.Item.Git = info;
+            card.UpdateFromItem();
+            changed = true;
+        }
+        if (changed) LayoutItems();
+    }
+
     /// <summary>Scrolls the card into view, after it was added or moved by sorting.</summary>
     public void Reveal(Guid id)
     {

@@ -20,6 +20,7 @@ internal sealed partial class MainForm
     private bool _refreshPending;     // another device changed the board while a dialog or drag was open
     private int _modalDepth;
     private readonly PromptRunner _runner;
+    private readonly RepoWatch _repos = new();
     private readonly Core.PromptQueue _queue = new();
     private PromptQueueForm? _queueForm;
     private MedicationForm? _medication;
@@ -51,21 +52,50 @@ internal sealed partial class MainForm
         UpdateSchedule(board);
         if (_dailyMode)
         {
-            var tasks = CardMapper.Daily(board);
+            var tasks = WithGit(CardMapper.Daily(board));
             _selected = tasks.Find(t => t.Id == _selected?.Id);
             _daily.SetCards(tasks, _selected);
         }
         else
         {
-            var todo = CardMapper.Column(board, CardStatus.Todo);
-            var doing = CardMapper.Column(board, CardStatus.Doing);
-            var done = CardMapper.Column(board, CardStatus.Done);
+            var todo = WithGit(CardMapper.Column(board, CardStatus.Todo));
+            var doing = WithGit(CardMapper.Column(board, CardStatus.Doing));
+            var done = WithGit(CardMapper.Column(board, CardStatus.Done));
             _selected = todo.Concat(doing).Concat(done).FirstOrDefault(c => c.Id == _selected?.Id);
             _todo.SetCards(todo, _selected);
             _doing.SetCards(doing, _selected);
             _done.SetCards(done, _selected);
         }
         UpdateChrome();
+        RefreshRepos(TimeSpan.FromMinutes(1));
+    }
+
+    private List<TaskItem> WithGit(List<TaskItem> items)
+    {
+        foreach (var item in items) item.Git = _repos.Info(item.Folder, item.GitHub);
+        return items;
+    }
+
+    /// <summary>Reads the Git info of the cards on screen again where it is older than this. Not while the board is hidden.</summary>
+    private void RefreshRepos(TimeSpan age)
+    {
+        if (!Visible || WindowState == FormWindowState.Minimized) return;
+        var board = Store.Snapshot();
+        _repos.Refresh((_dailyMode ? board.DailyTasks : board.Cards).Where(c => c.Deleted is null)
+            .Select(c => (c.Folder, c.GitHub)), age);
+    }
+
+    private void OnReposChanged()
+    {
+        if (IsDisposed) return;
+        foreach (var column in new[] { _todo, _doing, _done, _daily }) column.UpdateGit(t => _repos.Info(t.Folder, t.GitHub));
+    }
+
+    /// <summary>Back from an editor or a terminal, where a commit may just have been made.</summary>
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        RefreshRepos(TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Shows, updates or closes the list of prompts that a phone asked for.</summary>
@@ -193,7 +223,8 @@ internal sealed partial class MainForm
         {
             using var view = new Core.ViewModels.CardPageViewModel(Store, card, _dailyMode, OnUi,
                 () => DateOnly.FromDateTime(DateTime.Today));
-            using var dialog = new CardViewForm(view, Guarded, (form, step, newTab) => _runner.RunAsync(form, id, step, newTab));
+            using var dialog = new CardViewForm(view, Guarded, (form, step, newTab) => _runner.RunAsync(form, id, step, newTab),
+                _repos);
             dialog.ShowDialog(this);
             if (view.IsGone) _message.Text = $"\"{view.Card.Title}\" was removed, so its view was closed";
         }
@@ -275,6 +306,7 @@ internal sealed partial class MainForm
 
     private void OnDailyTick(object? sender, EventArgs e)
     {
+        RefreshRepos(TimeSpan.FromMinutes(1));
         var now = DateTime.Now;
         var (days, time) = DailySchedule.Of(Store.Snapshot());
         if (DailySchedule.LastOccurrence(now, days, time) is { } at && at > _lastDailyRun)

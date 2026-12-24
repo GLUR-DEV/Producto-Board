@@ -94,6 +94,7 @@ internal sealed partial class MainForm : Form
         MainMenuStrip = _menu;
 
         Store.Changed += OnBoardChanged;
+        _repos.Changed += OnReposChanged;
         SystemEvents.SessionEnding += OnSessionEnding;
         _session.Autosave.Saved += OnSaved;
         RefreshCurrent();
@@ -283,6 +284,7 @@ internal sealed partial class MainForm : Form
         _dailyTimer.Dispose();
         SystemEvents.SessionEnding -= OnSessionEnding;
         Store.Changed -= OnBoardChanged;
+        _repos.Changed -= OnReposChanged;
         _session.Autosave.Saved -= OnSaved;
         _session.Dispose();
         if (_trayIcon is not null)
