@@ -16,6 +16,10 @@ internal sealed class CardViewForm : Form
     private readonly RepoWatch _repos;
     private readonly VerticalScrollPanel _scroll = new() { Dock = DockStyle.Fill, BackColor = Theme.Window };
     private readonly TextBox _newStep = new();
+    private readonly TextBox _version = StepFields.Version();
+    private readonly ComboBox _kind = StepFields.Kind();
+    private readonly Label _stepError = new() { AutoSize = true, ForeColor = Theme.Error, Visible = false };
+    private readonly TableLayoutPanel _bar;
     private readonly RoundedButton _add = new();
     private readonly ContextMenuStrip _menu = new() { ShowImageMargin = false, Renderer = new DarkToolStripRenderer() };
     private readonly List<StepRowControl> _rows = [];
@@ -44,7 +48,7 @@ internal sealed class CardViewForm : Form
         BackColor = Theme.Window;
         ForeColor = Theme.Text;
         ClientSize = new Size(Dp(560), Dp(560));
-        MinimumSize = new Size(Dp(400), Dp(360));
+        MinimumSize = new Size(Dp(480), Dp(360));
 
         _newStep.Dock = DockStyle.Fill;
         _newStep.MaxLength = Core.Limits.StepText;
@@ -63,20 +67,32 @@ internal sealed class CardViewForm : Form
             Text = "Close", Width = Dp(70), Margin = new Padding(Dp(8), 0, 0, 0), DialogResult = DialogResult.Cancel
         };
 
-        var bar = new TableLayoutPanel
+        _version.Width = Dp(58);
+        _kind.Width = Dp(70);
+        _version.Margin = new Padding(0, Dp(4), Dp(8), 0);
+        _kind.Margin = new Padding(0, Dp(3), Dp(8), 0);
+        _version.TextChanged += (_, _) => card.NewVersion = _version.Text;
+        _kind.SelectedItem = card.NewKind;
+        _kind.SelectedIndexChanged += (_, _) => { if (_kind.SelectedItem is Core.StepKind kind) card.NewKind = kind; };
+        _bar = new TableLayoutPanel
         {
-            Dock = DockStyle.Bottom, Height = Dp(54), ColumnCount = 3, RowCount = 1,
+            Dock = DockStyle.Bottom, Height = Dp(54), ColumnCount = 5, RowCount = 2,
             Padding = new Padding(Dp(18), Dp(12), Dp(18), Dp(12)), BackColor = Theme.Chrome
         };
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        bar.Controls.Add(_newStep, 0, 0);
-        bar.Controls.Add(_add, 1, 0);
-        bar.Controls.Add(close, 2, 0);
+        for (int i = 0; i < 5; i++) _bar.ColumnStyles.Add(i == 1 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+        _bar.RowStyles.Add(new RowStyle(SizeType.Absolute, Dp(30)));
+        _bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _bar.Controls.Add(_version, 0, 0);
+        _bar.Controls.Add(_newStep, 1, 0);
+        _bar.Controls.Add(_kind, 2, 0);
+        _bar.Controls.Add(_add, 3, 0);
+        _bar.Controls.Add(close, 4, 0);
+        _bar.Controls.Add(_stepError, 0, 1);
+        _bar.SetColumnSpan(_stepError, 5);
+        card.PropertyChanged += OnCardPropertyChanged;
 
         Controls.Add(_scroll);
-        Controls.Add(bar);
+        Controls.Add(_bar);
         AcceptButton = _add;
         CancelButton = close;
         ActiveControl = _newStep;
@@ -195,7 +211,9 @@ internal sealed class CardViewForm : Form
             Add(row, 8);
         }
 
-        _add.Enabled = _newStep.Enabled = _card.CanAddStep;
+        _version.Visible = _kind.Visible = _card.HasGitHub;
+        if (_version.Text != _card.NewVersion) _version.Text = _card.NewVersion;
+        _add.Enabled = _newStep.Enabled = _version.Enabled = _kind.Enabled = _card.CanAddStep;
         _newStep.PlaceholderText = _card.CanAddStep ? "Add a step" : $"A {_card.Kind} can have {Core.Limits.Steps} steps";
         _scroll.ResumeLayout();
         Arrange();
@@ -313,9 +331,21 @@ internal sealed class CardViewForm : Form
 
     // ---- Steps --------------------------------------------------------------
 
+    private void OnCardPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CardPageViewModel.StepError)) return;
+        _stepError.Text = _card.StepError;
+        _stepError.Visible = _card.HasStepError;
+        _bar.Height = Dp(_card.HasStepError ? 74 : 54);
+    }
+
     private void AddStep()
     {
-        if (!_card.AddStep(_newStep.Text)) return;
+        if (!_card.AddStep(_newStep.Text))
+        {
+            if (_card.HasStepError) _version.Focus();
+            return;
+        }
         _newStep.Clear();
         _newStep.Focus();
         // After the rebuild that the new step has just queued
@@ -372,6 +402,7 @@ internal sealed class CardViewForm : Form
         base.OnHandleCreated(e);
         Theme.ApplyDarkTitleBar(Handle);
         Theme.ApplyControlTheme(_scroll, "DarkMode_Explorer");
+        Theme.ApplyControlTheme(_kind, "DarkMode_CFD");
     }
 
     protected override void Dispose(bool disposing)
@@ -379,6 +410,7 @@ internal sealed class CardViewForm : Form
         if (disposing)
         {
             _card.Refreshed -= OnRefreshed;
+            _card.PropertyChanged -= OnCardPropertyChanged;
             _repos.Changed -= OnReposChanged;
             _menu.Dispose();
             _dragScroll.Dispose();

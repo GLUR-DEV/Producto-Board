@@ -33,6 +33,7 @@ public static class Limits
         card.Category = gone ? "" : Cut(card.Category, Category);
         card.GitHub = gone ? "" : Cut(card.GitHub, GitHub);
         card.Folder = gone ? "" : Cut(card.Folder, Folder);
+        if (gone) (card.Place, card.DailyRank) = (null, null);
         card.Stamps ??= new();
         // A null stamp counts as a missing one
         foreach (var key in card.Stamps.Where(s => s.Value is null).Select(s => s.Key).ToList())
@@ -48,6 +49,8 @@ public static class Limits
             bool removed = step.Deleted is not null;
             step.Text = removed ? "" : Cut(step.Text, StepText);
             step.Prompt = removed ? "" : Cut(step.Prompt, Prompt);
+            if (removed || !StepPrompt.IsVersion(step.Version ??= "")) step.Version = "";
+            if (removed || !Enum.IsDefined(step.Kind)) step.Kind = StepKind.None;
             step.Stamps ??= new();
             foreach (var key in step.Stamps.Where(s => s.Value is null).Select(s => s.Key).ToList())
                 step.Stamps.Remove(key);

@@ -25,7 +25,7 @@ internal sealed partial class MainForm : Form
     private IDisposable? _showSignal;
     private NotifyIcon? _trayIcon;
     private ToolStripMenuItem _editItem = null!;
-    private ToolStripMenuItem _deleteItem = null!;
+    private ToolStripMenuItem _deleteItem = null!, _upItem = null!, _downItem = null!;
     private bool _exiting;
 
     public MainForm()
@@ -161,7 +161,9 @@ internal sealed partial class MainForm : Form
         _editItem = MakeItem("&Edit card", Keys.F2, (_, _) => EditSelected());
         _deleteItem = MakeItem("&Delete card", Keys.Delete, (_, _) => DeleteSelected());
         var edit = new ToolStripMenuItem("&Edit");
-        edit.DropDownItems.AddRange(new ToolStripItem[] { _editItem, _deleteItem });
+        _upItem = MakeItem("Move &up", Keys.Alt | Keys.Up, (_, _) => MoveSelected(up: true));
+        _downItem = MakeItem("Move d&own", Keys.Alt | Keys.Down, (_, _) => MoveSelected(up: false));
+        edit.DropDownItems.AddRange(new ToolStripItem[] { _editItem, _upItem, _downItem, _deleteItem });
 
         var statusBarItem = new ToolStripMenuItem("&Status bar") { Checked = true, CheckOnClick = true };
         statusBarItem.CheckedChanged += (_, _) => _status.Visible = statusBarItem.Checked;
@@ -188,6 +190,11 @@ internal sealed partial class MainForm : Form
         }
 
         _cardMenu.Items.Add(MakeItem("&Edit card", Keys.None, (_, _) => EditSelected()));
+        var up = MakeItem("Move &up", Keys.None, (_, _) => MoveSelected(up: true));
+        var down = MakeItem("Move d&own", Keys.None, (_, _) => MoveSelected(up: false));
+        (up.ShortcutKeyDisplayString, down.ShortcutKeyDisplayString) = ("Alt+Up", "Alt+Down");
+        _cardMenu.Items.Add(up);
+        _cardMenu.Items.Add(down);
         _cardMenu.Items.Add(MakeItem("&Delete card", Keys.None, (_, _) => DeleteSelected()));
         _cardMenu.ShowImageMargin = false;
     }
@@ -209,10 +216,7 @@ internal sealed partial class MainForm : Form
         column.CardViewRequested += item => BeginInvoke(() => ViewCard(item.Id));
         column.EmptyAreaClicked += () => SelectCard(null);
         // Wait until the drag has finished.
-        column.CardDropped += (item, status) => BeginInvoke(() =>
-        {
-            if (!column.IsDailyList) MoveCard(item, status);
-        });
+        column.CardDropped += (item, status, before) => BeginInvoke(() => DropCard(item, status, before));
         if (column.Status == CardStatus.Todo) column.AddRequested += AddCard;
     }
 

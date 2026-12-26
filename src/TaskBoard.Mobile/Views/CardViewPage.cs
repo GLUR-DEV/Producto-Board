@@ -198,11 +198,19 @@ public sealed class CardViewPage : ContentPage
         text.Completed += (_, _) => Add();
         var row = new Grid
         {
-            Padding = new Thickness(16, 8), ColumnSpacing = 8, BackgroundColor = Palette.Chrome,
-            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }
+            Padding = new Thickness(16, 8), ColumnSpacing = 6, BackgroundColor = Palette.Chrome,
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) },
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
         };
-        row.Add(text, 0);
-        row.Add(add, 1);
+        var error = new Label { TextColor = Palette.Error, FontSize = 13 }
+            .Bind(Label.TextProperty, nameof(CardPageViewModel.StepError))
+            .Bind(IsVisibleProperty, nameof(CardPageViewModel.HasStepError));
+        row.Add(error, 0, 0);
+        row.SetColumnSpan(error, 4);
+        row.Add(StepEditorPage.VersionEntry(nameof(CardPageViewModel.NewVersion)).Bind(IsVisibleProperty, nameof(CardPageViewModel.HasGitHub)), 0, 1);
+        row.Add(text, 1, 1);
+        row.Add(StepEditorPage.KindPicker(nameof(CardPageViewModel.NewKind)).Bind(IsVisibleProperty, nameof(CardPageViewModel.HasGitHub)), 2, 1);
+        row.Add(add, 3, 1);
         return row.Bind(IsVisibleProperty, nameof(CardPageViewModel.CanAddStep));
     }
 
@@ -218,6 +226,12 @@ public sealed class CardViewPage : ContentPage
             .Bind(Label.TextColorProperty, nameof(StepRow.Done), convert: (bool done) => done ? Palette.TextMuted : Palette.Text)
             .Bind(Label.TextDecorationsProperty, nameof(StepRow.Done),
                 convert: (bool done) => done ? TextDecorations.Strikethrough : TextDecorations.None);
+        var version = new Label { FontSize = 16, Padding = new Thickness(0, 6), TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Start }
+            .Bind(Label.TextProperty, nameof(StepRow.Version))
+            .Bind(IsVisibleProperty, nameof(StepRow.HasVersion));
+        var kind = new Label { FontSize = 12, Padding = new Thickness(0, 9), TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Start }
+            .Bind(Label.TextProperty, nameof(StepRow.KindText))
+            .Bind(IsVisibleProperty, nameof(StepRow.HasKind));
         var prompt = CardEditorPage.SmallButton("Prompt", Palette.Column)
             .Bind(Button.TextProperty, nameof(StepRow.IsQueued), convert: (bool queued) => queued ? "Queued" : "Prompt")
             .Bind(IsVisibleProperty, nameof(StepRow.HasPrompt))
@@ -235,13 +249,19 @@ public sealed class CardViewPage : ContentPage
         var line = new Grid
         {
             ColumnSpacing = 8,
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) }
+            ColumnDefinitions =
+            {
+                new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto),
+                new(GridLength.Auto)
+            }
         };
         line.Add(tick, 0);
-        line.Add(text, 1);
-        line.Add(prompt, 2);
-        line.Add(more, 3);
-        line.Add(handle, 4);
+        line.Add(version, 1);
+        line.Add(text, 2);
+        line.Add(kind, 3);
+        line.Add(prompt, 4);
+        line.Add(more, 5);
+        line.Add(handle, 6);
 
         var copy = CardEditorPage.SmallButton("Copy", Palette.Accent);
         var edit = CardEditorPage.SmallButton("Edit", Palette.Column);

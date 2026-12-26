@@ -8,7 +8,7 @@ using View = Android.Views.View;
 namespace TaskBoard.Mobile;
 
 /// <summary>
-/// The board's sideways swipes. One that starts on the tab bar or near a screen edge changes the page;
+/// The board's sideways swipes, and dragging a card by its handle, also in the daily list. One that starts on the tab bar or near a screen edge changes the page;
 /// one that starts on a card moves the card. Handled here, before the views see the touch, because
 /// SwipeView does not get its touches reliably inside a refreshing list on a tabbed page.
 /// </summary>
@@ -19,11 +19,13 @@ internal sealed class BoardSwipe(Activity activity)
 
     private float _startX, _startY;
     private bool _watching, _swiping;
+    private CardReorder? _reorder; // not null while a card is dragged by its handle
     private CardView? _card; // null while swiping means a page swipe
 
     /// <summary>True when the touch belongs to a swipe and must not reach the views.</summary>
     public bool Handle(MotionEvent e, Action<MotionEvent> sendToViews)
     {
+        if (_reorder is not null) return HandleReorder(e);
         float density = activity.Resources?.DisplayMetrics?.Density ?? 1;
         float dx = e.RawX - _startX, dy = e.RawY - _startY;
         switch (e.ActionMasked)
@@ -31,11 +33,16 @@ internal sealed class BoardSwipe(Activity activity)
             case MotionEventActions.Down:
                 Reset();
                 (_startX, _startY) = (e.RawX, e.RawY);
+                if (Reorder is { } reorder && reorder.Start(e))
+                {
+                    _reorder = reorder;
+                    return true;
+                }
                 if (Tabs is not { IsShowing: true } tabs) return false;
                 _watching = InPageZone(e, density);
                 if (!_watching)
                 {
-                    _card = tabs.FindCard(card => IsUnder(card, e));
+                    _card = tabs.FindCard(card => CardReorder.IsUnder(card, e));
                     _watching = _card is not null;
                 }
                 return false;
@@ -75,21 +82,42 @@ internal sealed class BoardSwipe(Activity activity)
         }
     }
 
+    /// <summary>Until the finger is lifted nothing else gets the touches.</summary>
+    private bool HandleReorder(MotionEvent e)
+    {
+        switch (e.ActionMasked)
+        {
+            case MotionEventActions.Move:
+                _reorder?.Move(e.RawY);
+                break;
+            case MotionEventActions.Up:
+            case MotionEventActions.Cancel:
+                var reorder = _reorder;
+                _reorder = null;
+                reorder?.End(drop: e.ActionMasked == MotionEventActions.Up);
+                break;
+        }
+        return true;
+    }
+
     private void Reset()
     {
         if (_swiping) _card?.Release(0);
         (_watching, _swiping, _card) = (false, false, null);
     }
 
-    private static BoardTabs? Tabs => 
-        (Microsoft.Maui.Controls.Application.Current?.Windows.LastOrDefault()?.Page as NavigationPage)?.CurrentPage as BoardTabs;
+    private static Page? Shown =>
+        (Microsoft.Maui.Controls.Application.Current?.Windows.LastOrDefault()?.Page as NavigationPage)?.CurrentPage;
 
-    private static bool IsUnder(CardView card, MotionEvent e)
+    private static BoardTabs? Tabs => Shown as BoardTabs;
+
+    /// <summary>The list on the screen whose cards can be put in order.</summary>
+    private static CardReorder? Reorder => Shown switch
     {
-        var area = new Rect();
-        return card.Handler?.PlatformView is View { IsAttachedToWindow: true, IsShown: true } view
-            && view.GetGlobalVisibleRect(area) && area.Contains((int)e.GetX(), (int)e.GetY());
-    }
+        BoardTabs { IsShowing: true, CurrentPage: ColumnPage column } => column.Reorder,
+        DailyTasksPage { Navigation.ModalStack.Count: 0 } daily => daily.Reorder,
+        _ => null
+    };
 
     private bool InPageZone(MotionEvent e, float density)
     {

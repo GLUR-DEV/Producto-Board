@@ -119,6 +119,7 @@ public sealed partial class BoardStore
             var next = current.Deserialize<CardRecord>()!;
             Limits.Apply(next);
             foreach (string group in stamped) next.Stamps[group] = _clock.Next();
+            DropOldPlace(next, daily);
             next.Seq = ++_seq;
             list[i] = next;
             return true;
@@ -130,9 +131,7 @@ public sealed partial class BoardStore
     {
         var card = _doc.Cards.Find(c => c.Id == id && c.Deleted is null);
         if (card is null || card.Status == status) return false;
-        card.Status = status;
-        card.CompletedDate = status == CardStatus.Done ? today : null;
-        card.Stamps["status"] = _clock.Next();
+        ChangeStatus(card, status, today);
         card.Seq = ++_seq;
         return true;
     });
@@ -177,14 +176,17 @@ public sealed partial class BoardStore
 
     private bool ReplaceCopies(DateOnly today)
     {
-        var tasks = _doc.DailyTasks.Where(t => t.Deleted is null).ToList();
+        var tasks = SortRules.Daily(_doc.DailyTasks).ToList();
+        bool ordered = tasks.Exists(t => SortRules.IsPlaced(t, daily: true));
         // Also those of a daily task that was deleted since
         var old = _doc.Cards.Where(c => c.Deleted is null && c.DailySourceId is not null).Select(c => c.Id).ToList();
         foreach (var id in old) Tombstone(_doc.Cards, id);
-        foreach (var task in tasks)
+        for (int i = 0; i < tasks.Count; i++)
         {
+            var task = tasks[i];
             var card = Copy(task);
             card.Id = Guid.NewGuid();
+            card.DailyRank = ordered ? i : null;
             (card.DueDate, card.IsSameDay, card.Status, card.CompletedDate, card.DailySourceId) =
                 (today, true, CardStatus.Todo, null, task.Id);
             foreach (var step in card.Steps) (step.Done, step.LastRun) = (false, null);
@@ -332,7 +334,7 @@ public sealed partial class BoardStore
 
     private void Insert(List<CardRecord> list, CardRecord card)
     {
-        card.Deleted = null;
+        (card.Deleted, card.Place) = (null, null);
         Limits.Apply(card);
         card.Stamps = CardRecord.Groups.ToDictionary(g => g, _ => _clock.Next());
         RestampSteps(card);

@@ -42,6 +42,15 @@ internal static class DragHandle
         }
     }
 
+    /// <summary>How far the top of a view is below that of another, in the units of the layout.</summary>
+    public static double TopIn(View list, View view)
+    {
+        if (view.Handler?.PlatformView is not Android.Views.View platform) return 0;
+        var at = new int[2];
+        platform.GetLocationOnScreen(at);
+        return Within(list, at[1]);
+    }
+
     /// <summary>A height on the screen as a distance from the top of a view, in the units of the layout.</summary>
     public static double Within(View view, float screenY)
     {

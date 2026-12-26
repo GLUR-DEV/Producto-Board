@@ -13,14 +13,16 @@ internal sealed class ColumnPanel : Control
     private ContextMenuStrip? _cardMenu;
     private bool _highlight;
     private bool _laying;
+    private Panel? _dropLine;
+    private Guid? _dropBefore;
 
     public event Action<TaskItem>? CardSelected;
     public event Action<TaskItem>? CardViewRequested;
     public event Action? AddRequested;
     public event Action? EmptyAreaClicked;
 
-    /// <summary>Raised when a card is dropped: card and target column. The order is automatic.</summary>
-    public event Action<TaskItem, CardStatus>? CardDropped;
+    /// <summary>Raised when a card is dropped: the card, the target column and the card it goes before (null is the end).</summary>
+    public event Action<TaskItem, CardStatus, Guid?>? CardDropped;
 
     public ColumnPanel(CardStatus status, string title, bool showAddButton, string addText = "+ Add card")
     {
@@ -53,7 +55,7 @@ internal sealed class ColumnPanel : Control
             Controls.Add(add);
         }
         Controls.Add(_header);
-        DragContext.Ended += () => Highlight(false);
+        DragContext.Ended += EndDrop;
 
         foreach (var target in new Control[] { this, _host, _header })
         {
@@ -189,25 +191,53 @@ internal sealed class ColumnPanel : Control
 
     // ---- Drag and drop ------------------------------------------------------
 
-    private bool CanDrop => !IsDailyList && DragContext.Item is { } item && item.Status != Status;
+    /// <summary>The daily list and the board are never shown together, so a dragged card always belongs here.</summary>
+    private static bool CanDrop => DragContext.Item is not null;
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
         e.Effect = CanDrop ? DragDropEffects.Move : DragDropEffects.None;
         Highlight(CanDrop);
-        if (CanDrop) AutoScrollWhileDragging(_host.PointToClient(new Point(e.X, e.Y)));
+        if (!CanDrop) return;
+        var point = _host.PointToClient(new Point(e.X, e.Y));
+        AutoScrollWhileDragging(point);
+        ShowDropLine(DragContext.Item!, point.Y);
+    }
+
+    /// <summary>Shows where the card would land, which outside DONE is always among the cards of its priority.</summary>
+    private void ShowDropLine(TaskItem item, int mouse)
+    {
+        var others = _cards.FindAll(c => c.Item.Id != item.Id);
+        int at = others.FindIndex(c => mouse < c.Top + c.Height / 2);
+        at = Core.SortRules.Allowed(others.ConvertAll(c => (Core.Priority)c.Item.Priority), (Core.Priority)item.Priority,
+            at < 0 ? others.Count : at, free: Status == CardStatus.Done && !IsDailyList);
+        _dropBefore = at < others.Count ? others[at].Item.Id : null;
+        if (_dropLine is null)
+        {
+            _host.Controls.Add(_dropLine = new Panel { BackColor = Theme.Accent, Height = Dp(2), Enabled = false });
+            _dropLine.BringToFront();
+        }
+        int y = at < others.Count ? others[at].Top - Dp(5) : others.Count > 0 ? others[^1].Bottom + Dp(3) : 0;
+        _dropLine.SetBounds(0, Math.Max(0, y), _host.ClientSize.Width, Dp(2));
+    }
+
+    private void EndDrop()
+    {
+        Highlight(false);
+        _dropLine?.Dispose();
+        _dropLine = null;
     }
 
     private void OnDragLeave(object? sender, EventArgs e)
     {
         // Moving between this column's own child controls also raises DragLeave.
-        if (!ClientRectangle.Contains(PointToClient(Cursor.Position))) Highlight(false);
+        if (!ClientRectangle.Contains(PointToClient(Cursor.Position))) EndDrop();
     }
 
     private void OnDragDrop(object? sender, DragEventArgs e)
     {
-        Highlight(false);
-        if (CanDrop) CardDropped?.Invoke(DragContext.Item!, Status);
+        EndDrop();
+        if (CanDrop) CardDropped?.Invoke(DragContext.Item!, Status, _dropBefore);
     }
 
     private void Highlight(bool on)

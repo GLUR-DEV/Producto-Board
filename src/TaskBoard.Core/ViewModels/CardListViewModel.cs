@@ -82,6 +82,9 @@ public abstract partial class CardListViewModel : ObservableObject, IDisposable
     public CardPageViewModel? OpenCard(Guid id) =>
         Find(id) is { } card ? new CardPageViewModel(Store, card, _daily, OnUi, Today) : null;
 
+    /// <summary>Drops a dragged card just before another one, or at the end (null).</summary>
+    public void Place(Guid id, Guid? before) => Store.PlaceCard(id, before, _daily);
+
     protected CardRecord? Find(Guid id) => Records(Store.Snapshot()).Find(c => c.Id == id && c.Deleted is null);
 
     // ---- Delete with undo ---------------------------------------------------

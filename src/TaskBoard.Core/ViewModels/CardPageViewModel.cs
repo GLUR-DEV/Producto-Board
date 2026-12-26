@@ -13,6 +13,13 @@ public sealed partial class StepRow(Guid id, bool canTick) : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPrompt))] private bool _isExpanded;
     [ObservableProperty] private bool _isQueued;
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasVersion))] private string _version = "";
+
+    /// <summary>"Scope", "Code" or empty.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasKind))] private string _kindText = "";
+    public bool HasVersion => Version.Length > 0;
+    public bool HasKind => KindText.Length > 0;
+
     /// <summary>"Last run 23 Dec, 6:40 pm", or empty.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasLastRun))] private string _lastRunText = "";
     public bool HasLastRun => LastRunText.Length > 0;
@@ -38,6 +45,18 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
     [ObservableProperty] private CardDisplay _display;
     [ObservableProperty] private string _stepsTitle = "Steps";
     [ObservableProperty] private bool _canAddStep = true;
+
+    /// <summary>The card has a GitHub repository, so a new step gets a version and a kind.</summary>
+    [ObservableProperty] private bool _hasGitHub;
+
+    /// <summary>The version for the next new step. Starts with the last one used on this card.</summary>
+    [ObservableProperty] private string _newVersion = "";
+    [ObservableProperty] private StepKind _newKind = StepPrompt.Kinds[0];
+
+    /// <summary>Why the last new step was not added, or empty.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStepError))] private string _stepError = "";
+    public bool HasStepError => StepError.Length > 0;
+    partial void OnNewVersionChanged(string value) => StepError = "";
 
     /// <summary>The card was deleted, here or on another device.</summary>
     [ObservableProperty] private bool _isGone;
@@ -74,6 +93,9 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
         }
         Card = card;
         Display = Describe(card);
+        bool had = HasGitHub;
+        HasGitHub = GitHubRepo.IsValid(card.GitHub.Trim());
+        if (HasGitHub && !had && string.IsNullOrWhiteSpace(NewVersion)) NewVersion = StepPrompt.LastVersion(card);
 
         var steps = Core.Steps.Live(card);
         var ids = steps.Select(s => s.Id).ToHashSet();
@@ -87,6 +109,7 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
             else if (at != i) Steps.Move(at, i);
             (Steps[i].Text, Steps[i].Done, Steps[i].Prompt) = (steps[i].Text, steps[i].Done, steps[i].Prompt);
             (Steps[i].IsQueued, Steps[i].LastRunText) = (steps[i].Queued, LastRun(steps[i].LastRun));
+            (Steps[i].Version, Steps[i].KindText) = (steps[i].Version, steps[i].Kind == StepKind.None ? "" : steps[i].Kind.ToString());
         }
         StepsTitle = steps.Count == 0 ? "Steps"
             : IsDaily ? $"Steps ({steps.Count})" : $"Steps ({steps.Count(s => s.Done)}/{steps.Count})";
@@ -97,7 +120,21 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
     private static string LastRun(DateTimeOffset? at) => at is not { } time ? ""
         : $"Last run {time.ToLocalTime().ToString("d MMM, h:mm", CultureInfo.InvariantCulture)} {(time.ToLocalTime().Hour < 12 ? "am" : "pm")}";
 
-    public bool AddStep(string text) => _store.AddStep(Id, text, daily: IsDaily) is not null;
+    /// <summary>With a GitHub repository the step also gets the version and kind, and for Scope and Code a prompt.</summary>
+    public bool AddStep(string text)
+    {
+        StepError = "";
+        text = text.Trim();
+        if (!HasGitHub || text.Length == 0) return _store.AddStep(Id, text, daily: IsDaily) is not null;
+        string version = (NewVersion ?? "").Trim();
+        if (version.Length > 0 && !StepPrompt.IsVersion(version))
+        {
+            StepError = StepPrompt.VersionError;
+            return false;
+        }
+        string prompt = NewKind == StepKind.None ? "" : StepPrompt.Create(_store.Snapshot(), version, text, NewKind);
+        return _store.AddStep(Id, text, prompt, IsDaily, version, NewKind) is not null;
+    }
 
     /// <summary>True when this ticked the last open step of a card that is not in DONE: offer to move it there.</summary>
     public bool SetDone(Guid stepId, bool done)
@@ -126,9 +163,9 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
     /// <summary>An editor for one step, or null when it has gone.</summary>
     /// <param name="addPrompt">The person chose Add prompt, so an empty prompt starts filled in.</param>
     public StepEditorViewModel? CreateStepEditor(Guid stepId, bool addPrompt = false) =>
-        Steps.FirstOrDefault(s => s.Id == stepId) is { } row
-            ? new StepEditorViewModel(_store, row.Text, row.Prompt, addPrompt,
-                (text, prompt) => _store.EditStep(Id, stepId, text, prompt, IsDaily))
+        Core.Steps.Live(Card).Find(s => s.Id == stepId) is { } step
+            ? new StepEditorViewModel(_store, step, HasGitHub, addPrompt,
+                edit => _store.EditStep(Id, stepId, edit.Text, edit.Prompt, IsDaily, edit.Version, edit.Kind))
             : null;
 
     public void Dispose()

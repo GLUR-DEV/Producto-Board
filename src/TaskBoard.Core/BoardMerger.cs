@@ -22,6 +22,8 @@ public static class BoardMerger
         ("status", c => $"{c.Status} {c.CompletedDate:yyyy-MM-dd}",
             (to, from) => (to.Status, to.CompletedDate) = (from.Status, from.CompletedDate)),
         ("folder", c => c.Folder, (to, from) => to.Folder = from.Folder),
+        ("place", c => c.Place is { } p ? $"{p.Column} {p.Priority} {p.Due:yyyy-MM-dd} {Steps.OrderText(p.Order)}" : "",
+            (to, from) => to.Place = from.Place),
     };
 
     private static readonly (string Name, Func<StepRecord, string> Show, Action<StepRecord, StepRecord> Copy)[] StepGroups =
@@ -32,6 +34,8 @@ public static class BoardMerger
         ("order", s => Steps.OrderText(s.Order), (to, from) => to.Order = from.Order),
         ("run", s => s.LastRun?.ToString("O") ?? "", (to, from) => to.LastRun = from.LastRun),
         ("queue", s => s.Queued ? "1" : "0", (to, from) => to.Queued = from.Queued),
+        ("version", s => s.Version, (to, from) => to.Version = from.Version),
+        ("kind", s => s.Kind == StepKind.None ? "" : s.Kind.ToString(), (to, from) => to.Kind = from.Kind),
     };
 
     public static MergeResult Merge(BoardDocument local, BoardDocument incoming)
@@ -70,7 +74,7 @@ public static class BoardMerger
     {
         var copy = new CardRecord
         {
-            Id = c.Id, DailySourceId = c.DailySourceId, Deleted = c.Deleted, Seq = c.Seq,
+            Id = c.Id, DailySourceId = c.DailySourceId, DailyRank = c.DailyRank, Deleted = c.Deleted, Seq = c.Seq,
             Stamps = new(c.Stamps), Steps = c.Steps.Select(s => s.Clone()).ToList()
         };
         foreach (var group in Groups) group.Copy(copy, c);
@@ -109,12 +113,13 @@ public static class BoardMerger
             Limits.Apply(next);
             string title = mine.Title;
             mine.DailySourceId ??= theirs.DailySourceId;
+            mine.DailyRank ??= theirs.DailyRank;
             foreach (var (name, show, copy) in Groups)
             {
                 string a = mine.Stamps.GetValueOrDefault(name, ""), b = next.Stamps.GetValueOrDefault(name, "");
                 string before = show(mine), after = show(next);
                 if (!Wins(b, after, a, before)) continue;
-                if (before != after) log.Add(new(mine.Id, title, name, before));
+                if (before != after && name != "place") log.Add(new(mine.Id, title, name, before));
                 copy(mine, next);
                 if (b.Length > 0) mine.Stamps[name] = b;
                 changed.Add(mine);

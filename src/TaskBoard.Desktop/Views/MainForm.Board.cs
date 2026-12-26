@@ -139,7 +139,7 @@ internal sealed partial class MainForm
     private void UpdateChrome()
     {
         var board = Store.Snapshot();
-        _editItem.Enabled = _deleteItem.Enabled = _selected is not null;
+        _editItem.Enabled = _deleteItem.Enabled = _upItem.Enabled = _downItem.Enabled = _selected is not null;
         Text = _dailyMode ? "Task Board - Daily tasks" : "Task Board";
         if (_dailyMode)
         {
@@ -260,13 +260,26 @@ internal sealed partial class MainForm
         _message.Text = $"Deleted \"{card.Title}\"";
     }
 
-    /// <summary>Dragging only changes the column; the order is automatic.</summary>
-    private void MoveCard(TaskItem item, CardStatus status)
+    /// <summary>Puts a dragged card in this column, before another card or at the end (null).</summary>
+    private void DropCard(TaskItem item, CardStatus status, Guid? before)
     {
-        if (item.Status == status) return;
         _selected = item;
-        Store.SetStatus(item.Id, Enum.Parse<Core.CardStatus>(status.ToString()), DateOnly.FromDateTime(DateTime.Today));
-        _message.Text = $"Moved \"{item.Title}\" to {status.ToString().ToUpperInvariant()}";
+        if (!Store.PlaceCard(item.Id, before, _dailyMode, _dailyMode ? null : Enum.Parse<Core.CardStatus>(status.ToString()),
+                DateOnly.FromDateTime(DateTime.Today))) return;
+        Reveal(item.Id);
+        _message.Text = item.Status == status ? $"Moved \"{item.Title}\""
+            : $"Moved \"{item.Title}\" to {status.ToString().ToUpperInvariant()}";
+    }
+
+    private void MoveSelected(bool up)
+    {
+        if (_selected is not { } card) return;
+        bool moved = Store.MoveCard(card.Id, up, _dailyMode);
+        if (moved) Reveal(card.Id);
+        string end = up ? "first" : "last";
+        _message.Text = moved ? $"Moved \"{card.Title}\" {(up ? "up" : "down")}"
+            : card.Status == CardStatus.Done ? $"\"{card.Title}\" is already {end}"
+            : $"\"{card.Title}\" is already {end} of its priority";
     }
 
     // ---- Daily tasks --------------------------------------------------------

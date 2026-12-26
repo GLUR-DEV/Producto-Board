@@ -15,6 +15,8 @@ public sealed class ColumnPage : ContentPage
     private readonly List<CardView> _cards = [];
     private readonly Func<Guid?, Task> _open;
 
+    public CardReorder Reorder { get; }
+
     /// <param name="open">Opens the view of a card, or the editor for a new one when given null.</param>
     public ColumnPage(BoardPageViewModel viewModel, CardStatus status, Func<Task> chipTapped, Func<Guid?, Task> open)
     {
@@ -50,6 +52,10 @@ public sealed class ColumnPage : ContentPage
             Footer = new BoxView { HeightRequest = 80, Color = Colors.Transparent } // keeps the last card clear of the add button
         }.Bind(ItemsView.ItemsSourceProperty, itemsPath);
         KeepTopVisible(list);
+        Reorder = new CardReorder(list, () => status switch
+        {
+            CardStatus.Todo => viewModel.Todo, CardStatus.Doing => viewModel.Doing, _ => viewModel.Done
+        }, free: status == CardStatus.Done, viewModel.Place);
 
         var refresh = new RefreshView { Content = list, RefreshColor = Palette.Accent }
             .Bind(RefreshView.IsRefreshingProperty, nameof(BoardPageViewModel.IsRefreshing), BindingMode.TwoWay)
@@ -65,6 +71,7 @@ public sealed class ColumnPage : ContentPage
         var body = new Grid();
         body.Add(refresh);
         body.Add(empty);
+        body.Add(Reorder.DropLine);
         var add = AddButton("Add a card");
         add.Clicked += async (_, _) => await _open(null);
         body.Add(add);
@@ -136,7 +143,7 @@ public sealed class ColumnPage : ContentPage
 
     private View CardTemplate()
     {
-        var face = CardFace();
+        var (face, handle) = CardFace();
         var card = new CardView(face, _status, _viewModel.Move);
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
@@ -145,11 +152,12 @@ public sealed class ColumnPage : ContentPage
         };
         face.GestureRecognizers.Add(tap);
         _cards.Add(card);
+        Reorder.Add(card, handle);
         return card;
     }
 
-    /// <summary>How a card or daily task looks in a list.</summary>
-    internal static Border CardFace()
+    /// <summary>How a card or daily task looks in a list, and the handle at its right to drag it by.</summary>
+    internal static (Border Face, View Handle) CardFace()
     {
         var category = new Label { FontSize = 11, TextColor = Palette.TextMuted }
             .Bind(Label.TextProperty, nameof(CardDisplay.CategoryText))
@@ -179,12 +187,22 @@ public sealed class ColumnPage : ContentPage
             .Bind(Label.TextColorProperty, nameof(CardDisplay.IsOverdue), converter: new OverdueColorConverter());
         var footer = new HorizontalStackLayout { Spacing = 10, Children = { pill, date } };
 
-        return new Border
+        var handle = new Label
+        {
+            Text = "\u2261", FontSize = 26, WidthRequest = 40, HeightRequest = 48, TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Center,
+            HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center
+        }.SemanticDescription("Drag to reorder");
+        var content = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+        content.Add(new VerticalStackLayout { Spacing = 4, Children = { category, title, description, steps, footer } }, 0);
+        content.Add(handle, 1);
+
+        var face = new Border
         {
             BackgroundColor = Palette.Card, Stroke = Palette.CardBorder, StrokeThickness = 1,
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            Padding = 12,
-            Content = new VerticalStackLayout { Spacing = 4, Children = { category, title, description, steps, footer } }
+            Padding = new Thickness(12, 12, 4, 12),
+            Content = content
         }.Bind(SemanticProperties.DescriptionProperty, nameof(CardDisplay.AccessibleText));
+        return (face, handle);
     }
 }

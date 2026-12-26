@@ -21,6 +21,15 @@ public sealed class PhraseRecord
 
 public static class Phrases
 {
+    private static Guid StarterId(int number) => new(number, 0x5442, 0x5048, new byte[8]);
+
+    /// <summary>The phrase for steps of this kind, as the person left it. Null when it was removed.</summary>
+    public static PhraseRecord? Of(StepKind kind, BoardDocument board)
+    {
+        int number = kind switch { StepKind.Scope => 5, StepKind.Code => 3, _ => 0 };
+        return number == 0 ? null : board.Phrases.Find(p => p.Id == StarterId(number) && !p.Removed);
+    }
+
     /// <summary>
     /// What the list starts with. The ids are fixed and there is no stamp, so two devices that both add these end up
     /// with one of each, and any edit or removal wins over them.
@@ -28,11 +37,13 @@ public static class Phrases
     internal static IEnumerable<PhraseRecord> Starters()
     {
         static PhraseRecord Starter(int number, string name, string text) =>
-            new() { Id = new Guid(number, 0x5442, 0x5048, new byte[8]), Name = name, Text = text, Order = number };
+            new() { Id = StarterId(number), Name = name, Text = text, Order = number };
         yield return Starter(1, "Ask me before guessing", "Ask me about anything unclear before you start. Do not guess.");
         yield return Starter(2, "Run the tests when done", "Run the tests when you are done and fix anything that fails.");
         yield return Starter(3, "Do not commit or push", "Do not commit or push. Leave the changes for me to review.");
         yield return Starter(4, "Plan first, no code changes", "Write a plan first. Do not change any code until I approve it.");
+        yield return Starter(5, "Scope Version prompt",
+            "Only scope this version. Ask me about anything unclear and do not guess. Do not change any code until I approve the scope.");
     }
 
     /// <summary>The phrases that were not removed, in list order.</summary>

@@ -54,7 +54,7 @@ public static class BoardSerializer
         return root.ToJsonString(Options);
     }
 
-    /// <summary>Reads versions 3 to 7. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
+    /// <summary>Reads versions 3 to 8. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
     /// <param name="classify">Version 3 resources have no kind, so the desktop supplies it.</param>
     public static BoardDocument Deserialize(string json, HybridClock clock,
         Func<string, ResourceKind> classify, List<string> rejected)

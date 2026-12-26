@@ -2,10 +2,11 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Widgets;
 
-/// <summary>One step in the card view: grip, tick box, text, a Prompt button when it has one, and a menu. The prompt opens below.</summary>
+/// <summary>One step in the card view: grip, tick box, version, text, Scope or Code, a Prompt button when it has one, and a menu. The prompt opens below.</summary>
 internal sealed class StepRowControl : Control
 {
     private readonly WrapText _text;
+    private readonly WrapText? _version, _kind;
     private readonly Color _textColor;
     private readonly DarkCheckBox? _tick;
     private readonly RoundedButton? _promptButton;
@@ -46,6 +47,8 @@ internal sealed class StepRowControl : Control
         _textColor = step.Done ? Theme.TextDisabled : Theme.Text;
         _text = new WrapText(step.Text, Theme.Body, _textColor) { Strikeout = step.Done };
         Controls.Add(_text);
+        if (step.HasVersion) Controls.Add(_version = new WrapText(step.Version, Theme.Body, Theme.TextMuted));
+        if (step.HasKind) Controls.Add(_kind = new WrapText(step.KindText, Theme.Small, Theme.TextMuted));
 
         if (step.HasPrompt)
         {
@@ -84,7 +87,7 @@ internal sealed class StepRowControl : Control
     {
         _text.ForeColor = dimmed ? Theme.CardBorder : _textColor;
         foreach (Control control in Controls)
-            if (control != Grip && control != _text) control.Enabled = !dimmed;
+            if (control != Grip && control is not WrapText) control.Enabled = !dimmed;
     }
 
     public void FocusTick() => (_tick as Control ?? _more).Focus();
@@ -125,8 +128,17 @@ internal sealed class StepRowControl : Control
         if (_promptButton is not null) _promptButton.SetBounds(right -= Dp(60) + gap, 0, Dp(60), line);
         _tick?.SetBounds(tick, 0, Dp(20), line);
 
-        int textWidth = right - gap - left, textHeight = _text.HeightFor(textWidth), top = Dp(4);
+        int top = Dp(4);
+        if (_kind is not null) _kind.SetBounds(right -= _kind.NaturalWidth + gap, top + Dp(1), _kind.NaturalWidth, _kind.HeightFor(int.MaxValue));
+        int indent = left; // the prompt below stays in line with the version
+        if (_version is not null)
+        {
+            _version.SetBounds(left, top, _version.NaturalWidth, _version.HeightFor(int.MaxValue));
+            left += _version.Width + gap;
+        }
+        int textWidth = right - gap - left, textHeight = _text.HeightFor(textWidth);
         _text.SetBounds(left, top, textWidth, textHeight);
+        left = indent;
         int y = Math.Max(line, top + textHeight + Dp(2));
         if (_prompt is not null)
         {

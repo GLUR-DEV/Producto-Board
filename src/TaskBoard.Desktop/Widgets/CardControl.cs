@@ -486,7 +486,6 @@ internal sealed class CardControl : Control
 
     private void BeginDrag()
     {
-        if (DailyTemplate) return;
         DragContext.Item = Item;
         _dragSource = true;
         Invalidate();

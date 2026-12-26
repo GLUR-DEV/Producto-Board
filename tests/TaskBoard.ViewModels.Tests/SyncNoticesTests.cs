@@ -52,7 +52,7 @@ public class SyncNoticesTests
             pc.AddCard(new CardRecord { Title = "Call Sam" });
         });
         Assert.Equal(2, _shown.Shown.Count);
-        Assert.Equal("daily|2 daily tasks added to TODO|Water, Bins", _shown.Shown[0]);
+        Assert.Equal("daily|2 daily tasks added to TODO|Bins, Water", _shown.Shown[0]);
         Assert.Equal("new|New card from your PC|Call Sam", _shown.Shown[1]);
     }
 

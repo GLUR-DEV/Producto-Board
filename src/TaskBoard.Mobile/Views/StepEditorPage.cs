@@ -4,7 +4,7 @@ using TaskBoard.Core.ViewModels;
 
 namespace TaskBoard.Mobile.Views;
 
-/// <summary>Edits one step: its text and its optional prompt.</summary>
+/// <summary>Edits one step: its text, its optional prompt and, on a card with a GitHub repository, its version and kind.</summary>
 public sealed class StepEditorPage : ContentPage
 {
     private readonly StepEditorViewModel _step;
@@ -51,9 +51,7 @@ public sealed class StepEditorPage : ContentPage
                     .Bind(Label.TextProperty, nameof(StepEditorViewModel.Error))
                     .Bind(IsVisibleProperty, nameof(StepEditorViewModel.HasError)),
                 CardEditorPage.Caption("Step"),
-                new Entry { MaxLength = Limits.StepText, TextColor = Palette.Text, BackgroundColor = Palette.Field }
-                    .Bind(Entry.TextProperty, nameof(StepEditorViewModel.Text), BindingMode.TwoWay)
-                    .SemanticDescription("Step"),
+                StepLine(),
                 CardEditorPage.Caption("Prompt (optional)")
             }
         };
@@ -72,6 +70,31 @@ public sealed class StepEditorPage : ContentPage
         Content = page;
         SafeAreaEdges = SafeAreaEdges.All;
     }
+
+    private View StepLine()
+    {
+        var line = new Grid { ColumnSpacing = 6, ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+        line.Add(new Entry { MaxLength = Limits.StepText, TextColor = Palette.Text, BackgroundColor = Palette.Field }
+            .Bind(Entry.TextProperty, nameof(StepEditorViewModel.Text), BindingMode.TwoWay)
+            .SemanticDescription("Step"), 1);
+        if (!_step.HasVersionAndKind) return line;
+        line.Add(VersionEntry(nameof(StepEditorViewModel.Version)), 0);
+        line.Add(KindPicker(nameof(StepEditorViewModel.Kind)), 2);
+        return line;
+    }
+
+    /// <summary>The box for a version such as 1.4.1.</summary>
+    internal static Entry VersionEntry(string path) => new Entry
+    {
+        Placeholder = "Ver", MaxLength = 17, WidthRequest = 64, TextColor = Palette.Text, PlaceholderColor = Palette.TextMuted,
+        BackgroundColor = Palette.Field, IsTextPredictionEnabled = false
+    }.Bind(Entry.TextProperty, path, BindingMode.TwoWay).SemanticDescription("Version");
+
+    /// <summary>Scope, Code or None.</summary>
+    internal static Picker KindPicker(string path) => new Picker
+    {
+        ItemsSource = StepPrompt.Kinds.ToList(), WidthRequest = 68, TextColor = Palette.Text, BackgroundColor = Palette.Field
+    }.Bind(Picker.SelectedItemProperty, path, BindingMode.TwoWay).SemanticDescription("Prompt for");
 
     private View PhrasesView()
     {

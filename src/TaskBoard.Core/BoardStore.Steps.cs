@@ -4,7 +4,8 @@ namespace TaskBoard.Core;
 public sealed partial class BoardStore
 {
     /// <summary>Adds a step at the end. Null when the text is empty, the card has gone or it is full.</summary>
-    public Guid? AddStep(Guid cardId, string text, string prompt = "", bool daily = false)
+    public Guid? AddStep(Guid cardId, string text, string prompt = "", bool daily = false,
+        string version = "", StepKind kind = StepKind.None)
     {
         Guid? added = null;
         Commit(() =>
@@ -14,7 +15,8 @@ public sealed partial class BoardStore
             if (steps.Count >= Limits.Steps) return false;
             var step = new StepRecord
             {
-                Text = StepText(text), Prompt = PromptText(prompt), Order = steps.Count == 0 ? 1 : steps[^1].Order + 1
+                Text = StepText(text), Prompt = PromptText(prompt), Order = steps.Count == 0 ? 1 : steps[^1].Order + 1,
+                Version = VersionText(version), Kind = kind
             };
             step.Stamps = StepRecord.Groups.ToDictionary(g => g, _ => _clock.Next());
             card.Steps.Add(step);
@@ -26,7 +28,8 @@ public sealed partial class BoardStore
     }
 
     /// <summary>Null leaves that part as it is, so it does not replace an edit from another device. False if the step has gone.</summary>
-    public bool EditStep(Guid cardId, Guid stepId, string? text, string? prompt, bool daily = false) =>
+    public bool EditStep(Guid cardId, Guid stepId, string? text, string? prompt, bool daily = false,
+        string? version = null, StepKind? kind = null) =>
         ChangeStep(cardId, stepId, daily, (_, step) =>
         {
             bool changed = false;
@@ -41,6 +44,18 @@ public sealed partial class BoardStore
                 step.Prompt = newPrompt;
                 step.Stamps["prompt"] = _clock.Next();
                 if (newPrompt.Length == 0) SetQueued(step, false); // nothing left to run
+                changed = true;
+            }
+            if (version is not null && VersionText(version) is var newVersion && newVersion != step.Version)
+            {
+                step.Version = newVersion;
+                step.Stamps["version"] = _clock.Next();
+                changed = true;
+            }
+            if (kind is { } newKind && newKind != step.Kind)
+            {
+                step.Kind = newKind;
+                step.Stamps["kind"] = _clock.Next();
                 changed = true;
             }
             return changed;
@@ -175,6 +190,8 @@ public sealed partial class BoardStore
     /// <summary>A step is one line.</summary>
     private static string StepText(string? text) =>
         Limits.Cut((text ?? "").ReplaceLineEndings(" ").Trim(), Limits.StepText);
+
+    private static string VersionText(string text) => StepPrompt.IsVersion(text.Trim()) ? text.Trim() : "";
 
     private static string PromptText(string? text) =>
         Limits.Cut((text ?? "").ReplaceLineEndings("\n").Trim(), Limits.Prompt);

@@ -2,16 +2,17 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.4.0
+Current version: 1.4.1
 
 ## Features
 
 ### Both apps
 - Create, edit, and delete cards with a title, category, description, priority, due date, up to 5 resource links, a GitHub repository (`owner/repo`), and a project folder on the PC where the card's prompts are run. A new card starts with the project folder of its category until you enter another.
 - Break a card or daily task into up to 50 steps, each with an optional prompt to copy into another tool or run in Claude Code on the PC. Cards show their progress, such as "2/5 steps", and "Queued" while a prompt waits for the PC.
-- Save up to 20 phrases to add to the end of prompts. There are four to start with, and they sync between the PC and the phone.
+- Save up to 20 phrases to add to the end of prompts. There are five to start with, and they sync between the PC and the phone.
 - Open a card to view it and work on its steps: add, edit, reorder, and delete them, and tick them off. Step changes are saved at once. Ticking the last open step of a card that is not in DONE offers to move it there.
-- Cards sort themselves: TODO and DOING by priority, then due date, then title; DONE by most recently completed. The order is the same on the PC and the phone.
+- Cards in TODO and DOING are grouped by priority and sorted by due date, then title, until you put them in another order. DONE shows the most recently completed card first and can be put in any order. The order is the same on the PC and the phone.
+- On cards with a GitHub repository, a step can have a version and be marked Scope or Code, which creates its prompt.
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - A "same day / daily" card is due the day it is created and shows "Due today". A TODO or DOING card past its due date shows "Overdue" and the date.
 - Daily tasks: a list of tasks that the PC copies to TODO on a schedule you choose. Each run replaces the cards of the run before. These cards show "Daily" instead of a due date and are never overdue.
@@ -53,6 +54,7 @@ Current version: 1.4.0
 - **New card:** File > New card, Ctrl+N, or the add button in TODO. New cards go to TODO.
 - **View:** click a card to see its details and steps. The card's own fields are read-only there.
 - **Steps:** in the card view, type a step and choose Add step. Tick a step when it is done. Drag the dots before a step to move it (Esc cancels), or press Alt+Up or Alt+Down. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and Run buttons.
+- **Version, Scope and Code:** on a card with a GitHub repository, a new step has a box for a version (like 1.4 or 1.4.1, optional) and a list with Scope, Code, and None. Scope and Code create a prompt from the version and step text, the "Scope Version prompt" or "Do not commit or push" phrase, and the phrases that are on by default. You can change the text of both phrases; if you remove one, it is not added. Changing the version or kind in the step editor also updates the prompt, except for parts you have edited.
 - **Prompts:** Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
 - **Run a prompt:** if the card's project is already open in Visual Studio Code, Run puts the prompt into the Claude Code chat that is open there. Otherwise it opens the project folder with the prompt in a new chat. A folder chosen when running is saved on the card, and the step shows when its prompt was last run.
 - **New chat:** right-click a Run button and choose "Run in a new Claude tab" to start a new chat instead. Without DevAssist in an open window, the prompt also opens in a new tab, and a message explains this once until Task Board restarts.
@@ -60,7 +62,8 @@ Current version: 1.4.0
 - **Queued prompts:** prompts queued on the phone are listed in a window on the PC, where you can run each one, dismiss it, or leave it for later. A queued step's button reads "Queued", and its "..." menu can remove it from the queue.
 - **Edit:** select a card and press F2, or right-click it and choose Edit card.
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
-- **Move:** drag a card to another column. Its place in the column is automatic.
+- **Move and order:** drag a card to a place in its own or another column; a line shows where it lands. Alt+Up and Alt+Down, or its right-click menu, move the selected card one place. In TODO and DOING a card stays among the cards of its priority. This also works in the daily task list, and daily cards are added in that order.
+- **Automatic places:** a new card, and one whose priority or due date you change, goes before the first card of its priority that is due later. Imported cards also find their own place.
 - **Open links:** click a resource link, the GitHub link, or the project folder on a card or in its view. A long folder path is shortened in the middle on the card. Web links open in the browser, and files and folders open with their default app. Programs and scripts ask for confirmation first.
 - **Git info:** a card shows the branch, the latest tag, and the number of uncommitted files of the repository in its project folder, and its view lists them in full. If the folder is not a Git repository on this PC, the card shows the default branch and latest tag of its GitHub repository instead.
   - The project folder is read again when you return to Task Board, and every minute while the board is open. GitHub is asked at most every 10 minutes.
@@ -103,9 +106,9 @@ Choose View > Medication, or press Ctrl+M. The window stays open next to the boa
 
 ### Board
 - TODO, DOING, and DONE are tabs, each with its card count. Swipe from the tab bar or a screen edge, or tap a tab, to change column.
-- Swipe a card right to move it forward and left to move it back.
+- Swipe a card right to move it forward and left to move it back. Drag the handle at its right to move it up or down among the cards of its priority, or anywhere in DONE. The daily tasks can be put in order the same way.
 - Tap a card to view it and its steps, or tap + to add one. Tap Edit in the view to change the card.
-- In the card view, type a step and tap Add. Tap a step to tick it. Drag the handle at its right to move it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and "Run on PC" buttons, and when it was last run.
+- In the card view, type a step and tap Add. On a card with a GitHub repository you can also set its version and choose Scope, Code, or None, as on the PC. Tap a step to tick it. Drag the handle at its right to move it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and "Run on PC" buttons, and when it was last run.
 - "Run on PC" queues the prompt for the PC, which gets it at the next sync. The step's button then reads "Queued"; tap "Queued - cancel" to take it back.
 - Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
 - Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
@@ -150,7 +153,7 @@ The Sync window also lists paired phones, which you can revoke, and the last 50 
 
 **Good to know**
 - A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe its board and medication first. Unpairing keeps the board on the phone.
-- The PC and the phone must use the same sync protocol. A version with medication does not sync with one without it, so update both.
+- The PC and the phone must use the same sync protocol. Version 1.4.1 and later does not sync with earlier versions, so update both.
 - Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins. Steps are merged one by one in the same way, so steps added or ticked on either side are kept.
 - Each medication and dose record is merged as a whole, and the later change wins, except that removing a medication wins over any edit. If a medication changed on another device while you were editing it, saving asks whether to load the newer version or save yours.
 - The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.

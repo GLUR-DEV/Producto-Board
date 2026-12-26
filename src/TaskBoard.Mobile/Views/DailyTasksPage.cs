@@ -9,6 +9,8 @@ public sealed class DailyTasksPage : ContentPage
     private readonly DailyTasksViewModel _viewModel;
     private bool _opening;
 
+    public CardReorder Reorder { get; }
+
     public DailyTasksPage(DailyTasksViewModel viewModel)
     {
         _viewModel = viewModel;
@@ -27,6 +29,7 @@ public sealed class DailyTasksPage : ContentPage
             Footer = new BoxView { HeightRequest = 80, Color = Colors.Transparent } // keeps the last task clear of the add button
         }.Bind(ItemsView.ItemsSourceProperty, nameof(DailyTasksViewModel.Tasks));
         ColumnPage.KeepTopVisible(list);
+        Reorder = new CardReorder(list, () => viewModel.Tasks, free: false, viewModel.Place);
         var empty = new Label
         {
             Text = "No daily tasks yet.", TextColor = Palette.TextMuted, HorizontalOptions = LayoutOptions.Center,
@@ -34,7 +37,7 @@ public sealed class DailyTasksPage : ContentPage
         }.Bind(IsVisibleProperty, $"{nameof(DailyTasksViewModel.Tasks)}.Count", converter: new CountIsZeroConverter());
         var add = ColumnPage.AddButton("Add a daily task");
         add.Clicked += async (_, _) => await OpenAsync(null);
-        var body = new Grid { Children = { list, empty, add } };
+        var body = new Grid { Children = { list, empty, Reorder.DropLine, add } };
 
         var page = new Grid
         {
@@ -48,7 +51,8 @@ public sealed class DailyTasksPage : ContentPage
 
     private View TaskTemplate()
     {
-        var face = ColumnPage.CardFace();
+        var (face, handle) = ColumnPage.CardFace();
+        Reorder.Add(face, handle);
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {

@@ -12,6 +12,10 @@ public sealed class StepRecord
     /// <summary>Optional text to copy into another tool. Line breaks are \n.</summary>
     public string Prompt { get; set; } = "";
 
+    /// <summary>The version it is for, such as 1.4.1, or empty. Asked for on cards with a GitHub repository, like the kind.</summary>
+    public string Version { get; set; } = "";
+    public StepKind Kind { get; set; }
+
     /// <summary>Position in the card, smallest first. Fractions let a step move without touching the others.</summary>
     public double Order { get; set; }
 
@@ -23,12 +27,12 @@ public sealed class StepRecord
     public Dictionary<string, string> Stamps { get; set; } = new();
     public string? Deleted { get; set; }
 
-    public static readonly string[] Groups = { "text", "done", "prompt", "order", "run", "queue" };
+    public static readonly string[] Groups = { "text", "done", "prompt", "order", "run", "queue", "version", "kind" };
 
     public StepRecord Clone() => new()
     {
         Id = Id, Text = Text, Done = Done, Prompt = Prompt, Order = Order, LastRun = LastRun, Queued = Queued,
-        Stamps = new(Stamps), Deleted = Deleted
+        Version = Version, Kind = Kind, Stamps = new(Stamps), Deleted = Deleted
     };
 }
 

@@ -40,7 +40,7 @@ public class PromptTests
     public void PhrasesCanBeChangedMovedAndRemoved()
     {
         List<PhraseRecord> Live() => Phrases.Live(_store.Snapshot());
-        Assert.Equal(4, Live().Count);
+        Assert.Equal(5, Live().Count);
         Assert.All(Live(), p => Assert.False(p.OnByDefault));
         _store.MovePhrase(Live()[3].Id, up: true);
         Assert.StartsWith("Plan", Live()[2].Name);
@@ -50,9 +50,9 @@ public class PromptTests
         _store.RemovePhrase(gone);
         Assert.False(_store.EditPhrase(gone, "x", "y", false));
         Assert.DoesNotContain(Live(), p => p.Id == gone);
-        for (int i = 3; i < Limits.Phrases; i++) Assert.True(_store.AddPhrase($"n{i}", "t", false));
+        for (int i = 4; i < Limits.Phrases; i++) Assert.True(_store.AddPhrase($"n{i}", "t", false));
         Assert.False(_store.AddPhrase("full", "t", false));
-        Assert.Equal(3 + Limits.Phrases - 3, new BoardStore(_store.Snapshot(), StoreRole.Hub).Snapshot().Phrases.Count(p => !p.Removed));
+        Assert.Equal(Limits.Phrases, new BoardStore(_store.Snapshot(), StoreRole.Hub).Snapshot().Phrases.Count(p => !p.Removed));
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class PromptTests
         _store.SetStepQueued(copy.Id, copy.Steps[0].Id, true);
         var file = BoardSerializer.Deserialize(BoardSerializer.Serialize(_store.Snapshot(), forExport: true),
             new HybridClock("a1b2c3d4"), _ => ResourceKind.Path, new());
-        Assert.Equal(4, file.Phrases.Count);
+        Assert.Equal(5, file.Phrases.Count);
         var other = new BoardStore(BoardStore.CreateEmpty(), StoreRole.Hub);
         other.Import(file, cards: true, dailyTasks: false, schedule: false);
         Assert.Empty(PromptQueue.All(other.Snapshot())); // an import must not ask to run things
