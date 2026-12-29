@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker shows on Android 12 and newer -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+  <ImageView android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:src="@drawable/widget_background" android:scaleType="fitXY" android:importantForAccessibility="no" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:id="@+id/widget_header" android:layout_width="match_parent" android:layout_height="48dp"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp">
+      <TextView android:id="@+id/widget_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+          android:text="DOING" android:textColor="@color/widget_text" android:textSize="15sp" android:textStyle="bold" />
+      <TextView android:id="@+id/widget_count" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+          android:text="3" android:layout_marginStart="8dp" android:textColor="@color/widget_muted" android:textSize="15sp" />
+      <TextView android:id="@+id/widget_add" android:layout_width="48dp" android:layout_height="48dp" android:gravity="center"
+          android:contentDescription="Add a card" android:text="+" android:textColor="@color/widget_accent" android:textSize="26sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
+        android:paddingStart="16dp" android:paddingTop="8dp" android:paddingEnd="16dp" android:paddingBottom="8dp">
+      <ImageView android:layout_width="4dp" android:layout_height="match_parent" android:src="@drawable/widget_bar" android:scaleType="fitXY"
+          android:tint="#C9463D" android:importantForAccessibility="no" />
+      <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginStart="10dp" android:gravity="center_vertical"
+          android:maxLines="1" android:text="Fix the login" android:textColor="@color/widget_text" android:textSize="15sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
+        android:paddingStart="16dp" android:paddingTop="8dp" android:paddingEnd="16dp" android:paddingBottom="8dp">
+      <ImageView android:layout_width="4dp" android:layout_height="match_parent" android:src="@drawable/widget_bar" android:scaleType="fitXY"
+          android:tint="#D9A21B" android:importantForAccessibility="no" />
+      <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginStart="10dp" android:gravity="center_vertical"
+          android:maxLines="1" android:text="Write release notes" android:textColor="@color/widget_text" android:textSize="15sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal"
+        android:paddingStart="16dp" android:paddingTop="8dp" android:paddingEnd="16dp" android:paddingBottom="8dp">
+      <ImageView android:layout_width="4dp" android:layout_height="match_parent" android:src="@drawable/widget_bar" android:scaleType="fitXY"
+          android:tint="#3A9A68" android:importantForAccessibility="no" />
+      <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginStart="10dp" android:gravity="center_vertical"
+          android:maxLines="1" android:text="Order parts" android:textColor="@color/widget_text" android:textSize="15sp" />
+    </LinearLayout>
+  </LinearLayout>
+</FrameLayout>

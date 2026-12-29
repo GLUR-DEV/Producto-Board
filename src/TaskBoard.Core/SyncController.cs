@@ -8,8 +8,13 @@ namespace TaskBoard.Core;
 /// rebuild the client, because the client holds the sync cursor in memory.
 /// </summary>
 public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSettings settings,
-    Func<string, ISyncTransport> transportFor) : IDisposable
+    Func<string, ISyncTransport> transportFor, TimeProvider? time = null) : IDisposable
 {
+    /// <summary>Live sync can sync many times a minute, and the time of the last one need not be that exact on disk.</summary>
+    private static readonly TimeSpan SaveEvery = TimeSpan.FromMinutes(5);
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private DateTimeOffset? _savedSync = settings.LastSync;
     private readonly SemaphoreSlim _gate = new(1);
     private SyncClient? _client;
     private CancellationTokenSource? _stop;
@@ -89,6 +94,7 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
         {
             await StopLoopAsync();
             _client = null;
+            _savedSync = null; // pairing and unpairing clear it
         }
         finally { _gate.Release(); }
     }
@@ -151,9 +157,23 @@ public sealed class SyncController(PhoneBoard board, ITokenStore tokens, PhoneSe
 
     private void OnClientStatus(SyncStatus status)
     {
-        if (status == SyncStatus.Idle && Status == SyncStatus.Syncing) HasSynced = true;
+        if (status == SyncStatus.Idle && Status == SyncStatus.Syncing)
+        {
+            HasSynced = true;
+            RememberSync();
+        }
         Status = status;
         Changed?.Invoke();
+    }
+
+    private void RememberSync()
+    {
+        var now = _time.GetUtcNow();
+        settings.LastSync = now;
+        if (_savedSync is { } saved && now >= saved && now - saved < SaveEvery) return;
+        _savedSync = now;
+        try { settings.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // the widget may say too early that the board is old
     }
 
     private void StartLoop()

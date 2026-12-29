@@ -10,8 +10,11 @@ namespace TaskBoard.Mobile;
 /// are only made in CreateWindow, and the pages anew for each window, because live sync can outlast one.
 /// </summary>
 public sealed class App(IServiceProvider services, PhoneBoard board, SyncController sync, SyncNotices notices,
-    IBackgroundSync background, MedReminders reminders) : Microsoft.Maui.Controls.Application
+    IBackgroundSync background, MedReminders reminders, WidgetUpdates widgets) : Microsoft.Maui.Controls.Application
 {
+    // Made with the app, so that the home screen widgets follow the board from the start
+    private readonly WidgetUpdates _widgets = widgets;
+
     protected override Window CreateWindow(IActivationState? activationState)
     {
         var scope = services.CreateScope();
@@ -37,6 +40,7 @@ public sealed class App(IServiceProvider services, PhoneBoard board, SyncControl
             TimeZoneInfo.ClearCachedData(); // the phone may have travelled
             reminders.Run(); // also plans them again after "Force stop", which removes the alarms
             medsViewModel.Refresh();
+            _widgets.Refresh();
             clock.Start();
             await sync.StartAsync();
             await background.ApplyAsync(); // brings back what Android may have ended
@@ -52,9 +56,15 @@ public sealed class App(IServiceProvider services, PhoneBoard board, SyncControl
         };
         window.Destroying += (_, _) => scope.Dispose();
         _ = pairing.InitAsync();
-        // A taskboard:// link fills in the pairing fields and shows Settings. A notification opens Settings or the medication.
+        // A taskboard:// link fills in the pairing fields and shows Settings. A notification opens Settings or the medication,
+        // and a widget opens the board.
         PairLinkInbox.SetHandler(url => MainThread.BeginInvokeOnMainThread(async () =>
         {
+            if (WidgetLink.Parse(url) is { } link)
+            {
+                await scope.ServiceProvider.GetRequiredService<BoardTabs>().OpenLinkAsync(link);
+                return;
+            }
             if (url == PairLinkInbox.OpenMeds)
             {
                 // Not over an editor, which may hold unsaved changes

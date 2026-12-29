@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace TaskBoard.Core.ViewModels;
@@ -9,14 +8,14 @@ public sealed partial class StepRow(Guid id, bool canTick) : ObservableObject
 {
     [ObservableProperty] private string _text = "";
     [ObservableProperty] private bool _done;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPrompt), nameof(ShowPrompt))] private string _prompt = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasPrompt), nameof(ShowPrompt), nameof(HasDetails), nameof(IsPlain))] private string _prompt = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPrompt))] private bool _isExpanded;
     [ObservableProperty] private bool _isQueued;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasVersion))] private string _version = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasVersion), nameof(HasDetails), nameof(IsPlain))] private string _version = "";
 
     /// <summary>"Scope", "Code" or empty.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasKind))] private string _kindText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasKind), nameof(HasDetails), nameof(IsPlain))] private string _kindText = "";
     public bool HasVersion => Version.Length > 0;
     public bool HasKind => KindText.Length > 0;
 
@@ -30,6 +29,10 @@ public sealed partial class StepRow(Guid id, bool canTick) : ObservableObject
     public bool CanTick => canTick;
     public bool HasPrompt => Prompt.Length > 0;
     public bool ShowPrompt => IsExpanded && HasPrompt;
+
+    /// <summary>On the phone these go on a second line, under the text.</summary>
+    public bool HasDetails => HasVersion || HasKind || HasPrompt;
+    public bool IsPlain => !HasDetails;
 }
 
 /// <summary>The view of one card or daily task, for both apps. Follows the store; every step change is saved at once.</summary>
@@ -117,8 +120,7 @@ public sealed partial class CardPageViewModel : ObservableObject, IDisposable
         Refreshed?.Invoke();
     }
 
-    private static string LastRun(DateTimeOffset? at) => at is not { } time ? ""
-        : $"Last run {time.ToLocalTime().ToString("d MMM, h:mm", CultureInfo.InvariantCulture)} {(time.ToLocalTime().Hour < 12 ? "am" : "pm")}";
+    private static string LastRun(DateTimeOffset? at) => at is { } time ? $"Last run {TimeText.DayAndTime(time)}" : "";
 
     /// <summary>With a GitHub repository the step also gets the version and kind, and for Scope and Code a prompt.</summary>
     public bool AddStep(string text)

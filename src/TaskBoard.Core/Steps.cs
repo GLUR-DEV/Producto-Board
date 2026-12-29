@@ -46,10 +46,15 @@ public static class Steps
     /// <summary>"2/5 steps", or "5 steps" for a daily task, whose steps are never ticked. Empty without steps.</summary>
     public static string Progress(CardRecord card, bool daily = false)
     {
+        int count = Live(card).Count;
+        return count == 0 ? "" : $"{(daily ? $"{count}" : Count(card))} {(count == 1 ? "step" : "steps")}";
+    }
+
+    /// <summary>"2/5", or empty without steps.</summary>
+    public static string Count(CardRecord card)
+    {
         var steps = Live(card);
-        if (steps.Count == 0) return "";
-        string count = daily ? $"{steps.Count}" : $"{steps.Count(s => s.Done)}/{steps.Count}";
-        return $"{count} {(steps.Count == 1 ? "step" : "steps")}";
+        return steps.Count == 0 ? "" : $"{steps.Count(s => s.Done)}/{steps.Count}";
     }
 
     public static bool AnyQueued(CardRecord card) => card.Steps.Exists(s => s.Deleted is null && s.Queued);

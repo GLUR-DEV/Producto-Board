@@ -23,6 +23,9 @@ public sealed class PhoneSettings
     /// <summary>When the phone tells that a medication runs low, as HH:mm.</summary>
     public string RefillTime { get; set; } = "10:00";
 
+    /// <summary>The last good sync with the paired PC, for the home screen widget. Null when not paired.</summary>
+    public DateTimeOffset? LastSync { get; set; }
+
     /// <summary>When the PC stopped being reachable, or null while syncing works.</summary>
     public DateTimeOffset? FailingSince { get; set; }
     /// <summary>The problem the person was last told about, so each is told once. Null while syncing works.</summary>

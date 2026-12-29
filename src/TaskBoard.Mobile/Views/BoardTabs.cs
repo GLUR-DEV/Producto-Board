@@ -10,7 +10,8 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
     private readonly SettingsPage _settings;
     private readonly MedsPage _medsPage;
     private readonly MedsViewModel _meds;
-    private bool _opening;
+    private bool _opening, _linking;
+    private Task _shown = Task.CompletedTask; // done once the card or editor has closed
 
     public BoardTabs(BoardPageViewModel viewModel, SettingsPage settings, MedsPage medsPage, MedsViewModel meds)
     {
@@ -45,10 +46,11 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
     }
 
     /// <summary>Opens the view of a card, or the editor for a new one when there is no id.</summary>
-    private async Task OpenAsync(Guid? id)
+    private Task OpenAsync(Guid? id) => _opening ? Task.CompletedTask : _shown = ShowAsync(id); // a double tap must not open two
+
+    private async Task ShowAsync(Guid? id)
     {
-        if (_opening) return;
-        _opening = true; // a double tap must not open two
+        _opening = true;
         try
         {
             if (id is { } card) await CardViewPage.ShowAsync(Navigation, _viewModel, card);
@@ -56,6 +58,31 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
                 CurrentPage = Children[0]; // new cards go to TODO
         }
         finally { _opening = false; }
+    }
+
+    /// <summary>
+    /// Opens what was tapped on the home screen widget. An open editor stays, because it may hold unsaved changes;
+    /// the view of another card makes way.
+    /// </summary>
+    public async Task OpenLinkAsync(WidgetLink link)
+    {
+        if (_linking) return;
+        _linking = true;
+        try
+        {
+            if (Navigation.ModalStack.Count > 0)
+            {
+                if (Navigation.ModalStack is not [CardViewPage shown]) return;
+                if (link.Card is { } same && shown.CardId == same) return;
+                if (!await shown.TryCloseAsync()) return;
+                await _shown;
+            }
+            if (Navigation.NavigationStack.LastOrDefault() != this) await Navigation.PopToRootAsync(false);
+            CurrentPage = Children[(int)link.Column];
+        }
+        finally { _linking = false; }
+        // A card that has gone meanwhile opens nothing, so its column shows
+        if (link.IsNew || link.Card is not null) await OpenAsync(link.Card);
     }
 
     private async Task OpenMedsAsync()

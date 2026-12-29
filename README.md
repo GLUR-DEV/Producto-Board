@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.4.1
+Current version: 1.5.0
 
 ## Features
 
@@ -35,6 +35,7 @@ Current version: 1.4.1
 - Works offline: changes are kept and synced when the PC can be reached.
 - Optional background sync, with notifications for new cards and sync problems.
 - Medication reminders, and a warning when a medication runs low.
+- A home screen widget with the cards of one column.
 
 ## Requirements
 - **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
@@ -130,6 +131,15 @@ Open Settings from the board's toolbar. It has:
 
 The phone changes the daily tasks and schedule, but only the PC adds them to TODO.
 
+### Home screen widget
+Long-press the home screen, choose Widgets, and add the Task Board widget. Then choose its column and how solid its background is (40% to 100%). You can add several, each with its own column.
+- **Size:** drag its edges to resize it. The smallest shows the number of cards and how many are overdue, a wider one lists the titles, and a taller one adds the date and steps.
+- **Tap** a card to open it, the top bar to open its column, or + to add a card. If an editor is open in the app, it stays open and the tap does nothing else. Nothing can be changed from the widget itself.
+- **DONE** lists the first 20 cards. The last row opens the app for the rest.
+- **Up to date:** it follows the phone's board, so changes from the PC show after the next sync. After a day without a sync, it shows when the phone last synced.
+- **Change it later:** on Android 12 and newer, long-press the widget and choose its settings. On older versions, remove it and add it again.
+- **Lock screen:** on Android 16 and newer the widget asks not to be offered for the lock screen. Medication is never shown on it.
+
 ### Background sync
 The phone always syncs while the app is open. To sync while it is closed, turn on these switches in Settings (both start off):
 - **Sync in the background** syncs about every 15 minutes. Android asks whether to allow notifications (Android 13 and newer) and whether the app may always run in the background. Sync still works if you refuse, but you get no notifications, or Android may delay or stop it.
@@ -218,7 +228,7 @@ The version for all projects is in `Directory.Build.props`. For each phone relea
 | `src/TaskBoard.Core` | Shared by both apps: board data, saving, merging, sorting, the daily schedule, medication, and the sync client |
 | `src/TaskBoard.Core/ViewModels` | The phone app's screen logic and the card view's, step editor's, saved phrases', and medication logic for both apps, kept here so it can be tested without a phone |
 | `src/TaskBoard.Desktop` | Windows Forms app: windows, card controls, theme, tray, and the sync server's controls |
-| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, medication reminders, notifications, link opening, and token storage |
+| `src/TaskBoard.Mobile` | .NET MAUI Android app: pages, swipe handling, background sync, the home screen widget, medication reminders, notifications, link opening, and token storage |
 | `src/TaskBoard.Server` | ASP.NET Core sync server, hosted inside the desktop app: pairing and the `/api/v1` endpoints |
 | `tests/TaskBoard.Core.Tests` | Tests for board data, merging, and the schedule |
 | `tests/TaskBoard.Server.Tests` | Tests for pairing, the server, and the sync client |
@@ -230,5 +240,6 @@ Good places to start:
 - `SyncClient.cs` (Core) and `SyncServer.cs` (Server): the two ends of sync.
 - `MainForm.Board.cs` (Desktop): what the desktop does with cards and daily tasks.
 - `BackgroundSync.cs` (Mobile, `Platforms/Android`): starts and stops the periodic job and the live sync service.
+- `WidgetBoard.cs` (Core) and `BoardWidget.cs` (Mobile, `Platforms/Android`): what the home screen widget shows, and how it is drawn.
 - `SyncNotices.cs` (Core): decides what the phone notifies you about.
 - `MauiProgram.cs` (Mobile): how the phone app is put together.

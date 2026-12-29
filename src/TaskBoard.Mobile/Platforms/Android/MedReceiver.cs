@@ -45,7 +45,11 @@ public sealed class MedReceiver : BroadcastReceiver
 })]
 public sealed class ClockReceiver : BroadcastReceiver
 {
-    public override void OnReceive(Context? context, Intent? intent) => MedWork.Start(this, reminders => reminders.Run());
+    public override void OnReceive(Context? context, Intent? intent)
+    {
+        MedWork.Start(this, reminders => reminders.Run());
+        IPlatformApplication.Current?.Services.GetRequiredService<WidgetUpdates>().Refresh(); // its dates depend on the day
+    }
 }
 
 /// <summary>Swaps the reminder without names for the full one, as far as Android lets a waiting app hear about the unlocking.</summary>

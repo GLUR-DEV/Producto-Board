@@ -41,11 +41,16 @@ public sealed class PairingService(PhoneBoard board, ITokenStore tokens, PhoneSe
             board.Store.Clear();
             board.Flush();
         }
-        (settings.Host, settings.ServerId, settings.DeviceName) = (host, serverId ?? "", deviceName);
+        (settings.Host, settings.ServerId, settings.DeviceName, settings.LastSync) = (host, serverId ?? "", deviceName, null);
         settings.Save();
         return PairResult.Paired;
     }
 
     /// <summary>Forgets the token only. The board and the last PC's details stay.</summary>
-    public Task UnpairAsync() => tokens.ClearAsync();
+    public async Task UnpairAsync()
+    {
+        await tokens.ClearAsync();
+        settings.LastSync = null;
+        settings.Save();
+    }
 }

@@ -66,6 +66,8 @@ public static class MauiProgram
         builder.Services.AddSingleton(sp => new MedsViewModel(
             sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<PhoneSettings>(), sp.GetRequiredService<MedReminders>(),
             sp.GetRequiredService<MedNotifications>(), action => MainThread.BeginInvokeOnMainThread(action)));
+        builder.Services.AddSingleton(sp => new WidgetUpdates(
+            sp.GetRequiredService<PhoneBoard>().Store, sp.GetRequiredService<SyncController>(), sp.GetRequiredService<PhoneSettings>()));
         // One set of pages for each window
         builder.Services.AddScoped<DailyTasksPage>();
         builder.Services.AddScoped<PhrasesPage>();

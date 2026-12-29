@@ -15,6 +15,7 @@ public sealed class CardViewPage : ContentPage
     private readonly CardPageViewModel _card;
     private readonly CardListViewModel _list;
     private readonly TaskCompletionSource<bool> _closed = new();
+    private readonly TaskCompletionSource _gone = new();
     private readonly VerticalStackLayout _links = new() { Spacing = 8 };
     private readonly VerticalStackLayout _steps = new() { Spacing = 10 };
     private readonly BoxView _dropLine = new()
@@ -40,8 +41,20 @@ public sealed class CardViewPage : ContentPage
         // The window can go without closing the page, and the board outlasts it
         if (page.Window is { } window) window.Destroying += (_, _) => card.Dispose();
         bool delete = await page._closed.Task;
-        await navigation.PopModalAsync();
+        try { await navigation.PopModalAsync(); }
+        finally { page._gone.TrySetResult(); }
         if (delete) list.RequestDelete(id);
+    }
+
+    public Guid CardId => _card.Id;
+
+    /// <summary>Closes the view for something else to open. False when a page or question is open over it.</summary>
+    public async Task<bool> TryCloseAsync()
+    {
+        if (_busy) return false;
+        _closed.TrySetResult(false);
+        await _gone.Task;
+        return true;
     }
 
     private CardViewPage(CardPageViewModel card, CardListViewModel list)
@@ -199,18 +212,24 @@ public sealed class CardViewPage : ContentPage
         var row = new Grid
         {
             Padding = new Thickness(16, 8), ColumnSpacing = 6, BackgroundColor = Palette.Chrome,
-            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) },
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto) },
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }
         };
         var error = new Label { TextColor = Palette.Error, FontSize = 13 }
             .Bind(Label.TextProperty, nameof(CardPageViewModel.StepError))
             .Bind(IsVisibleProperty, nameof(CardPageViewModel.HasStepError));
         row.Add(error, 0, 0);
-        row.SetColumnSpan(error, 4);
-        row.Add(StepEditorPage.VersionEntry(nameof(CardPageViewModel.NewVersion)).Bind(IsVisibleProperty, nameof(CardPageViewModel.HasGitHub)), 0, 1);
-        row.Add(text, 1, 1);
-        row.Add(StepEditorPage.KindPicker(nameof(CardPageViewModel.NewKind)).Bind(IsVisibleProperty, nameof(CardPageViewModel.HasGitHub)), 2, 1);
-        row.Add(add, 3, 1);
+        row.SetColumnSpan(error, 2);
+        row.Add(text, 0, 1);
+        row.Add(add, 1, 1);
+        // Below the text, which needs the width
+        var version = StepEditorPage.VersionEntry(nameof(CardPageViewModel.NewVersion));
+        var kind = StepEditorPage.KindPicker(nameof(CardPageViewModel.NewKind));
+        (version.WidthRequest, kind.WidthRequest) = (110, 110);
+        var details = new HorizontalStackLayout { Spacing = 6, Margin = new Thickness(0, 6, 0, 0), Children = { version, kind } }
+            .Bind(IsVisibleProperty, nameof(CardPageViewModel.HasGitHub));
+        row.Add(details, 0, 2);
+        row.SetColumnSpan(details, 2);
         return row.Bind(IsVisibleProperty, nameof(CardPageViewModel.CanAddStep));
     }
 
@@ -221,24 +240,26 @@ public sealed class CardViewPage : ContentPage
             .Bind(Label.TextProperty, nameof(StepRow.Done), convert: (bool done) => done ? "\u2611" : "\u2610")
             .Bind(SemanticProperties.DescriptionProperty, nameof(StepRow.Done), convert: (bool done) => done ? "Done" : "Not done")
             .Bind(IsVisibleProperty, nameof(StepRow.CanTick));
-        var text = new Label { FontSize = 16, Padding = new Thickness(0, 6), VerticalOptions = LayoutOptions.Start }
+        var text = new Label { FontSize = 16, Padding = new Thickness(0, 6, 8, 6), VerticalOptions = LayoutOptions.Start }
             .Bind(Label.TextProperty, nameof(StepRow.Text))
             .Bind(Label.TextColorProperty, nameof(StepRow.Done), convert: (bool done) => done ? Palette.TextMuted : Palette.Text)
             .Bind(Label.TextDecorationsProperty, nameof(StepRow.Done),
                 convert: (bool done) => done ? TextDecorations.Strikethrough : TextDecorations.None);
-        var version = new Label { FontSize = 16, Padding = new Thickness(0, 6), TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Start }
+        var version = new Label { FontSize = 14, TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Center }
             .Bind(Label.TextProperty, nameof(StepRow.Version))
             .Bind(IsVisibleProperty, nameof(StepRow.HasVersion));
-        var kind = new Label { FontSize = 12, Padding = new Thickness(0, 9), TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Start }
+        var kind = new Label { FontSize = 14, TextColor = Palette.TextMuted, VerticalOptions = LayoutOptions.Center }
             .Bind(Label.TextProperty, nameof(StepRow.KindText))
             .Bind(IsVisibleProperty, nameof(StepRow.HasKind));
         var prompt = CardEditorPage.SmallButton("Prompt", Palette.Column)
             .Bind(Button.TextProperty, nameof(StepRow.IsQueued), convert: (bool queued) => queued ? "Queued" : "Prompt")
             .Bind(IsVisibleProperty, nameof(StepRow.HasPrompt))
             .Bind(BackgroundColorProperty, nameof(StepRow.IsExpanded), convert: (bool open) => open ? Palette.Accent : Palette.Column);
-        prompt.VerticalOptions = LayoutOptions.Start;
+        // A plain step has the actions beside its text, any other step on the line below it
         var more = CardEditorPage.SmallButton("...", Palette.Column).SemanticDescription("Step actions");
-        more.VerticalOptions = LayoutOptions.Start;
+        var moreBeside = CardEditorPage.SmallButton("...", Palette.Column).SemanticDescription("Step actions")
+            .Bind(IsVisibleProperty, nameof(StepRow.IsPlain));
+        moreBeside.VerticalOptions = LayoutOptions.Start;
 
         var handle = new Label
         {
@@ -246,22 +267,27 @@ public sealed class CardViewPage : ContentPage
             HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center
         }.SemanticDescription("Drag to reorder. The step actions can also move it.");
 
+        // The text gets all the width that the tick and the handle leave. No column spacing, because hidden columns would take it too.
+        var details = new Grid
+        {
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
+        }.Bind(IsVisibleProperty, nameof(StepRow.HasDetails));
+        prompt.Margin = new Thickness(8, 0);
+        details.Add(new HorizontalStackLayout { Spacing = 10, Children = { version, kind } }, 0);
+        details.Add(prompt, 1);
+        details.Add(more, 2);
+
         var line = new Grid
         {
-            ColumnSpacing = 8,
-            ColumnDefinitions =
-            {
-                new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto),
-                new(GridLength.Auto)
-            }
+            RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) },
+            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
         };
         line.Add(tick, 0);
-        line.Add(version, 1);
-        line.Add(text, 2);
-        line.Add(kind, 3);
-        line.Add(prompt, 4);
-        line.Add(more, 5);
-        line.Add(handle, 6);
+        line.Add(text, 1);
+        line.Add(moreBeside, 2);
+        line.Add(handle, 3);
+        line.Add(details, 1, 1);
+        line.SetColumnSpan(details, 3);
 
         var copy = CardEditorPage.SmallButton("Copy", Palette.Accent);
         var edit = CardEditorPage.SmallButton("Edit", Palette.Column);
@@ -296,7 +322,8 @@ public sealed class CardViewPage : ContentPage
         OnTap(tick, () => With(TickAsync));
         OnTap(text, () => With(TickAsync));
         prompt.Clicked += async (_, _) => await With(step => { step.IsExpanded = !step.IsExpanded; return Task.CompletedTask; });
-        more.Clicked += async (_, _) => await With(step => OverAsync(() => ActionsAsync(step)));
+        foreach (var button in new[] { more, moreBeside })
+            button.Clicked += async (_, _) => await With(step => OverAsync(() => ActionsAsync(step)));
         edit.Clicked += async (_, _) => await With(step => OverAsync(() => EditStepAsync(step)));
         run.Clicked += async (_, _) => await With(step =>
         {
