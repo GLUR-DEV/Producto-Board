@@ -130,7 +130,8 @@ public static class SyncServer
 
     private static long Cursor(BoardDocument d) => d.Cards.Concat(d.DailyTasks).Select(c => c.Seq)
         .Concat(d.Categories.Select(c => c.Seq)).Concat(d.Phrases.Select(p => p.Seq))
-        .Concat(d.Medications.Select(m => m.Seq)).Concat(d.Doses.Select(x => x.Seq)).Append(d.DailyDays.Seq).Append(d.DailyTime.Seq)
+        .Concat(d.Medications.Select(m => m.Seq)).Concat(d.Doses.Select(x => x.Seq))
+        .Concat(d.Runs.Select(r => r.Seq)).Append(d.AutorunPhone.Seq).Append(d.DailyDays.Seq).Append(d.DailyTime.Seq)
         .Max() ?? 0;
 
     private static string Reply(BoardStore store, long since)
@@ -147,13 +148,16 @@ public static class SyncServer
         d.Phrases.RemoveAll(p => Old(p.Seq));
         d.Medications = d.Medications.Where(m => !Old(m.Seq)).Select(m => m with { Seq = null }).ToList();
         d.Doses = d.Doses.Where(x => !Old(x.Seq)).Select(x => x with { Seq = null }).ToList();
+        d.Runs = d.Runs.Where(r => !Old(r.Seq)).Select(r => r with { Seq = null }).ToList();
+        d.Asks.Clear(); // they are for the PC only
+        if (Old(d.AutorunPhone.Seq)) d.AutorunPhone = new();
         if (Old(d.DailyDays.Seq)) d.DailyDays = new();
         if (Old(d.DailyTime.Seq)) d.DailyTime = new();
 
         foreach (var c in d.Cards.Concat(d.DailyTasks)) c.Seq = null;
         foreach (var c in d.Categories) c.Seq = null;
         foreach (var p in d.Phrases) p.Seq = null;
-        d.DailyDays.Seq = d.DailyTime.Seq = null;
+        d.DailyDays.Seq = d.DailyTime.Seq = d.AutorunPhone.Seq = null;
 
         var reply = JsonNode.Parse(BoardSerializer.Serialize(d))!.AsObject();
         reply.Remove("version");

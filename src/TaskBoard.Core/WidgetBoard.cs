@@ -54,15 +54,16 @@ public sealed record WidgetBoard(CardStatus Column, int Count, int Overdue, stri
         Math.Clamp((int)Math.Round(percent / (double)OpacityStep) * OpacityStep, MinOpacity, MaxOpacity);
 }
 
-/// <summary>What a tap on the widget opens. It travels to the app as a taskboard:// address.</summary>
+/// <summary>What a tap on the widget, or on the notification about a run, opens. It travels to the app as a taskboard:// address.</summary>
 /// <param name="Card">Null opens the column.</param>
-public sealed record WidgetLink(CardStatus Column, Guid? Card = null, bool IsNew = false)
+/// <param name="Step">The step to open in the card.</param>
+public sealed record WidgetLink(CardStatus Column, Guid? Card = null, bool IsNew = false, Guid? Step = null)
 {
     private const string Start = "taskboard://widget/", New = "new";
 
     public static readonly WidgetLink NewCard = new(CardStatus.Todo, IsNew: true);
 
-    public override string ToString() => Start + (IsNew ? New : Card is { } id ? $"{Column}/{id}" : $"{Column}");
+    public override string ToString() => Start + (IsNew ? New : Card is { } id ? $"{Column}/{id}{(Step is { } step ? $"/{step}" : "")}" : $"{Column}");
 
     /// <summary>Null when it is another kind of address.</summary>
     public static WidgetLink? Parse(string? url)
@@ -75,6 +76,7 @@ public sealed record WidgetLink(CardStatus Column, Guid? Card = null, bool IsNew
         {
             1 => new(column),
             2 when Guid.TryParse(parts[1], out var id) => new(column, id),
+            3 when Guid.TryParse(parts[1], out var id) && Guid.TryParse(parts[2], out var step) => new(column, id, Step: step),
             _ => null
         };
     }

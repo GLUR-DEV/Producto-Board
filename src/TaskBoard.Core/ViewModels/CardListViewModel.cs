@@ -78,9 +78,9 @@ public abstract partial class CardListViewModel : ObservableObject, IDisposable
         return Find(existing) is { } card ? new CardEditorViewModel(Store, card, Today(), _daily) : null;
     }
 
-    /// <summary>The view of a card. Null when that card has gone. Dispose it when the view closes.</summary>
+    /// <summary>Phone only: the view of a card. Null when that card has gone. Dispose it when the view closes.</summary>
     public CardPageViewModel? OpenCard(Guid id) =>
-        Find(id) is { } card ? new CardPageViewModel(Store, card, _daily, OnUi, Today) : null;
+        Find(id) is { } card ? new CardPageViewModel(Store, card, _daily, OnUi, Today, new PhoneAutorun(Store)) : null;
 
     /// <summary>Drops a dragged card just before another one, or at the end (null).</summary>
     public void Place(Guid id, Guid? before) => Store.PlaceCard(id, before, _daily);

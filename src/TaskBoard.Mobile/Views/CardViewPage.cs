@@ -32,7 +32,8 @@ public sealed class CardViewPage : ContentPage
     private float _finger;
 
     /// <summary>Opens the view over the current page. Returns once it has closed.</summary>
-    public static async Task ShowAsync(INavigation navigation, CardListViewModel list, Guid id)
+    /// <param name="step">The step to open and bring into view.</param>
+    public static async Task ShowAsync(INavigation navigation, CardListViewModel list, Guid id, Guid? step = null)
     {
         using var card = list.OpenCard(id);
         if (card is null) return;
@@ -40,6 +41,7 @@ public sealed class CardViewPage : ContentPage
         await navigation.PushModalAsync(page);
         // The window can go without closing the page, and the board outlasts it
         if (page.Window is { } window) window.Destroying += (_, _) => card.Dispose();
+        if (step is { } wanted) await page.ShowStepAsync(wanted);
         bool delete = await page._closed.Task;
         try { await navigation.PopModalAsync(); }
         finally { page._gone.TrySetResult(); }
@@ -47,6 +49,15 @@ public sealed class CardViewPage : ContentPage
     }
 
     public Guid CardId => _card.Id;
+
+    public async Task ShowStepAsync(Guid id)
+    {
+        if (_card.Steps.FirstOrDefault(s => s.Id == id) is not { } step) return;
+        step.IsExpanded = true;
+        await Task.Delay(250); // until it has its place
+        if (_steps.Children.OfType<View>().FirstOrDefault(v => v.BindingContext == step) is { } view)
+            await _scroll.ScrollToAsync(view, ScrollToPosition.Start, true);
+    }
 
     /// <summary>Closes the view for something else to open. False when a page or question is open over it.</summary>
     public async Task<bool> TryCloseAsync()
@@ -252,7 +263,7 @@ public sealed class CardViewPage : ContentPage
             .Bind(Label.TextProperty, nameof(StepRow.KindText))
             .Bind(IsVisibleProperty, nameof(StepRow.HasKind));
         var prompt = CardEditorPage.SmallButton("Prompt", Palette.Column)
-            .Bind(Button.TextProperty, nameof(StepRow.IsQueued), convert: (bool queued) => queued ? "Queued" : "Prompt")
+            .Bind(Button.TextProperty, nameof(StepRow.PromptLabel))
             .Bind(IsVisibleProperty, nameof(StepRow.HasPrompt))
             .Bind(BackgroundColorProperty, nameof(StepRow.IsExpanded), convert: (bool open) => open ? Palette.Accent : Palette.Column);
         // A plain step has the actions beside its text, any other step on the line below it
@@ -295,6 +306,14 @@ public sealed class CardViewPage : ContentPage
         var run = CardEditorPage.SmallButton("Run on PC", Palette.Column)
             .Bind(Button.TextProperty, nameof(StepRow.IsQueued), convert: (bool queued) => queued ? "Queued - cancel" : "Run on PC")
             .Bind(IsVisibleProperty, nameof(StepRow.CanTick));
+        var autorun = CardEditorPage.SmallButton("Autorun", Palette.Column).Bind(IsVisibleProperty, nameof(StepRow.CanAutorun));
+        var stop = CardEditorPage.SmallButton("Stop", Palette.Column).Bind(IsVisibleProperty, nameof(StepRow.IsActive));
+        var buttons = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, JustifyContent = Microsoft.Maui.Layouts.FlexJustify.End };
+        foreach (var button in new[] { copy, edit, run, autorun, stop })
+        {
+            button.Margin = new Thickness(8, 4, 0, 4);
+            buttons.Add(button);
+        }
         var opened = new Border
         {
             BackgroundColor = Palette.Field, Stroke = Palette.CardBorder, StrokeThickness = 1, Padding = 12,
@@ -308,7 +327,7 @@ public sealed class CardViewPage : ContentPage
                     new Label { FontSize = 12, TextColor = Palette.TextMuted }
                         .Bind(Label.TextProperty, nameof(StepRow.LastRunText))
                         .Bind(IsVisibleProperty, nameof(StepRow.HasLastRun)),
-                    new HorizontalStackLayout { Spacing = 8, HorizontalOptions = LayoutOptions.End, Children = { copy, edit, run } }
+                    buttons, RunView()
                 }
             }
         }.Bind(IsVisibleProperty, nameof(StepRow.ShowPrompt));
@@ -330,6 +349,8 @@ public sealed class CardViewPage : ContentPage
             _card.SetQueued(step.Id, !step.IsQueued);
             return Task.CompletedTask;
         });
+        autorun.Clicked += async (_, _) => await With(step => OverAsync(() => AutorunAsync(step)));
+        stop.Clicked += async (_, _) => await With(step => { _card.StopRun(step.Id); return Task.CompletedTask; });
         copy.Clicked += async (_, _) => await With(async step =>
         {
             await Clipboard.Default.SetTextAsync(step.Prompt);
@@ -338,6 +359,97 @@ public sealed class CardViewPage : ContentPage
             copy.Text = "Copy";
         });
         return view;
+    }
+
+    // ---- Autorun ------------------------------------------------------------
+
+    /// <summary>How the step's run stands, the conversation, and the box to answer in.</summary>
+    private View RunView()
+    {
+        var talk = new VerticalStackLayout { Spacing = 10 }.Bind(BindableLayout.ItemsSourceProperty, nameof(StepRow.Messages));
+        BindableLayout.SetItemTemplate(talk, new DataTemplate(() => new VerticalStackLayout
+        {
+            Children =
+            {
+                new Label { FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Palette.TextMuted }
+                    .Bind(Label.TextProperty, nameof(RunMessage.FromClaude), convert: (bool claude) => claude ? "Claude" : "You"),
+                new Label { FontSize = 14, TextColor = Palette.Text }.Bind(Label.TextProperty, nameof(RunMessage.Text))
+            }
+        }));
+        var allow = new Switch { OnColor = Palette.Accent }
+            .Bind(Switch.IsToggledProperty, nameof(StepRow.AllowEdits), BindingMode.TwoWay).SemanticDescription("Allow edits");
+        var edits = new HorizontalStackLayout
+        {
+            Spacing = 8, Children = { new Label { Text = "Allow edits", TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center }, allow }
+        }.Bind(IsVisibleProperty, nameof(StepRow.AsksForEdits));
+        var send = CardEditorPage.SmallButton("Send", Palette.Accent);
+        send.Clicked += async (_, _) =>
+        {
+            if (send.BindingContext is StepRow step) await OverAsync(() => AnswerAsync(step));
+        };
+        var last = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+        last.Add(edits, 0);
+        last.Add(send, 1);
+        var answer = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                new Editor
+                {
+                    Placeholder = "Answer Claude", MaxLength = Limits.Prompt, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 80,
+                    TextColor = Palette.Text, PlaceholderColor = Palette.TextMuted, BackgroundColor = Palette.Window
+                }.Bind(Editor.TextProperty, nameof(StepRow.Answer), BindingMode.TwoWay).SemanticDescription("Answer"),
+                last
+            }
+        }.Bind(IsVisibleProperty, nameof(StepRow.CanAnswer));
+        return new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                new BoxView { HeightRequest = 1, Color = Palette.CardBorder },
+                new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = Palette.TextMuted }
+                    .Bind(Label.TextProperty, nameof(StepRow.RunLine)),
+                new Label { FontSize = 14, TextColor = Palette.Error }
+                    .Bind(Label.TextProperty, nameof(StepRow.RunError)).Bind(IsVisibleProperty, nameof(StepRow.HasRunError)),
+                talk,
+                new Label { FontSize = 12, TextColor = Palette.TextMuted }
+                    .Bind(Label.TextProperty, nameof(StepRow.RunNote)).Bind(IsVisibleProperty, nameof(StepRow.HasRunNote)),
+                answer
+            }
+        }.Bind(IsVisibleProperty, nameof(StepRow.HasRun));
+    }
+
+    private async Task AutorunAsync(StepRow step)
+    {
+        bool folder = _card.Card.Folder.Trim().Length > 0; // without one there is nothing to agree to
+        if (folder && !await DisplayAlertAsync("Run now on your PC?", _card.ConfirmText(step.Id), "Run", "Cancel")) return;
+        if (folder) await AskNotificationsAsync();
+        await SentAsync(_card.Autorun(step.Id));
+    }
+
+    private async Task AnswerAsync(StepRow step)
+    {
+        if (!string.IsNullOrWhiteSpace(step.Answer))
+        {
+            if (!await DisplayAlertAsync("Send this to Claude on your PC?", _card.ConfirmText(step.Id, answer: true), "Send", "Cancel")) return;
+            await AskNotificationsAsync();
+        }
+        await SentAsync(_card.SendAnswer(step.Id));
+    }
+
+    /// <param name="problem">Why nothing was sent, or null.</param>
+    private async Task SentAsync(string? problem)
+    {
+        if (problem is not null) await DisplayAlertAsync("Not sent", problem, "OK");
+    }
+
+    /// <summary>The end of the run is told with a notification. Asked before sending, as a short run can end while the question is open.</summary>
+    private static async Task AskNotificationsAsync()
+    {
+        var system = IPlatformApplication.Current!.Services.GetRequiredService<IBackgroundSync>();
+        if (!system.NotificationsAllowed) await system.AskNotificationsAsync();
     }
 
     // ---- Dragging a step ----------------------------------------------------

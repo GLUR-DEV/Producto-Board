@@ -134,7 +134,7 @@ internal sealed class PromptRunner(BoardStore store, Action<Action> guarded)
     }
 
     /// <summary>The card's folder. When it has none, or it is not there, the person picks one and the card remembers it.</summary>
-    private string? FolderFor(Form owner, CardRecord card)
+    public string? FolderFor(Form owner, CardRecord card)
     {
         string? folder = Models.ResourceOpener.ResolvePath(card.Folder);
         if (folder is not null && Directory.Exists(folder)) return folder;
@@ -171,7 +171,7 @@ internal sealed class PromptRunner(BoardStore store, Action<Action> guarded)
             : "\n\nThe prompt could not be copied either. Use Copy on the step."));
     }
 
-    private void Show(Form owner, string text) =>
+    public void Show(Form owner, string text) =>
         guarded(() => MessageBox.Show(Alive(owner), text, "Task Board", MessageBoxButtons.OK, MessageBoxIcon.Information));
 
     /// <summary>The view can have been closed while VS Code was starting.</summary>

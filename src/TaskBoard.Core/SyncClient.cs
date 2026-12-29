@@ -29,8 +29,8 @@ public sealed class SyncState
 
 public sealed class SyncClient
 {
-    /// <summary>2 added steps, 3 added folders, phrases and running prompts, 4 added medication, 5 places and the version and kind of steps, 6 the Audit kind. A phone and PC that differ do not sync, because the older one would drop them.</summary>
-    public const int Protocol = 6;
+    /// <summary>2 added steps, 3 added folders, phrases and running prompts, 4 added medication, 5 places and the version and kind of steps, 6 the Audit kind, 7 autoruns. A phone and PC that differ do not sync, because the older one would drop them.</summary>
+    public const int Protocol = 7;
     private readonly BoardStore _store;
     private readonly ISyncTransport _transport;
     private readonly ITokenStore _tokens;
@@ -86,6 +86,7 @@ public sealed class SyncClient
                 long pushed = changes.Cards.Concat(changes.DailyTasks).Select(c => c.Seq)
                     .Concat(changes.Categories.Select(c => c.Seq)).Concat(changes.Phrases.Select(p => p.Seq))
                     .Concat(changes.Medications.Select(m => m.Seq)).Concat(changes.Doses.Select(d => d.Seq))
+                    .Concat(changes.Asks.Select(a => a.Seq))
                     .Append(changes.DailyDays.Seq).Append(changes.DailyTime.Seq)
                     .Append(_state.LastPushedSeq).Max() ?? 0;
 
@@ -203,8 +204,10 @@ public sealed class SyncClient
         node.Remove("deviceId");
         node.Remove("version");
         // Sequence numbers are local only
-        foreach (var list in new[] { "cards", "dailyTasks", "categories", "phrases", "medications", "doses" })
+        foreach (var list in new[] { "cards", "dailyTasks", "categories", "phrases", "medications", "doses", "asks" })
             foreach (var item in node[list]!.AsArray()) item!.AsObject().Remove("seq");
+        node.Remove("runs");
+        node.Remove("autorunPhone");
         node["dailyDays"]!.AsObject().Remove("seq");
         node["dailyTime"]!.AsObject().Remove("seq");
         return new JsonObject

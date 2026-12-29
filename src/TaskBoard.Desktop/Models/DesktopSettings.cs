@@ -19,6 +19,13 @@ internal sealed class DesktopSettings
     /// <summary>Typed by hand, used only if Tailscale detection fails.</summary>
     public string TailnetName { get; set; } = "";
 
+    /// <summary>Shows Autorun beside Run.</summary>
+    public bool Autorun { get; set; }
+    /// <summary>Paired phones may start autoruns.</summary>
+    public bool AutorunPhone { get; set; }
+    /// <summary>The name for claude --model. Empty for Claude Code's own setting.</summary>
+    public string AutorunModel { get; set; } = "";
+
     /// <summary>Where the medication window was last. Null until it has been closed once.</summary>
     public WindowPlace? MedicationWindow { get; set; }
 

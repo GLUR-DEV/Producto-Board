@@ -25,6 +25,9 @@ public sealed class HybridClock
         lock (_gate) _offset = serverUtc - _time.GetUtcNow();
     }
 
+    /// <summary>The time now, as the PC has it.</summary>
+    public DateTimeOffset Now { get { lock (_gate) return _time.GetUtcNow() + _offset; } }
+
     public string Next()
     {
         lock (_gate)

@@ -12,11 +12,13 @@ public sealed class SettingsPage : ContentPage
     private readonly PairingViewModel _pairing;
     private readonly DailyTasksPage _dailyTasks;
     private readonly PhrasesPage _phrases;
+    private readonly BoardStore _store;
+    private readonly Label _autorun = new() { TextColor = Palette.TextMuted };
 
     public SettingsPage(SettingsPageViewModel viewModel, PairingViewModel pairing, BackgroundSyncViewModel background,
-        MedsViewModel meds, ScheduleViewModel schedule, CategoriesViewModel categories, DailyTasksPage dailyTasks, PhrasesPage phrases)
+        MedsViewModel meds, ScheduleViewModel schedule, CategoriesViewModel categories, DailyTasksPage dailyTasks, PhrasesPage phrases, PhoneBoard board)
     {
-        (_pairing, _dailyTasks, _phrases) = (pairing, dailyTasks, phrases);
+        (_pairing, _dailyTasks, _phrases, _store) = (pairing, dailyTasks, phrases, board.Store);
         Title = "Settings";
         BindingContext = viewModel;
         BackgroundColor = Palette.Window;
@@ -69,6 +71,25 @@ public sealed class SettingsPage : ContentPage
             }
         };
     }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _store.Changed += OnStoreChanged;
+        ShowAutorun();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _store.Changed -= OnStoreChanged;
+        base.OnDisappearing();
+    }
+
+    private void OnStoreChanged(bool remote, long version) => MainThread.BeginInvokeOnMainThread(ShowAutorun);
+
+    private void ShowAutorun() => _autorun.Text = _store.AutorunPhone
+        ? "Autorun is on: this phone can run prompts on your PC. You can turn it off on the PC, in File > Settings > Autorun."
+        : "Autorun is off. You can turn it on for this phone on the PC, in File > Settings > Autorun.";
 
     private static View SwitchRow(string text, string hint, Switch toggle)
     {
@@ -190,7 +211,8 @@ public sealed class SettingsPage : ContentPage
             Spacing = 10,
             Children =
             {
-                new Label { Text = "Prompts", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold }, change
+                new Label { Text = "Prompts", TextColor = Palette.Text, FontSize = 18, FontAttributes = FontAttributes.Bold }, change,
+                _autorun
             }
         };
     }

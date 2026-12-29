@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace TaskBoard;
@@ -102,12 +103,22 @@ internal static class ClaudeCode
         return null;
     }
 
-    private static bool HasExtension()
+    private static bool HasExtension() => Extensions().Any();
+
+    /// <summary>The claude.exe in the newest version of the extension, or null.</summary>
+    public static string? FindProgram() => Extensions()
+        .Select(folder => (Folder: folder, Version: Regex.Match(Path.GetFileName(folder), @"-(\d+\.\d+\.\d+)")))
+        .Where(e => e.Version.Success)
+        .OrderByDescending(e => Version.Parse(e.Version.Groups[1].Value))
+        .Select(e => Path.Combine(e.Folder, "resources", "native-binary", "claude.exe"))
+        .FirstOrDefault(File.Exists);
+
+    private static string[] Extensions()
     {
         string folder = Environment.GetEnvironmentVariable("VSCODE_EXTENSIONS") is { Length: > 0 } custom ? custom
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".vscode", "extensions");
-        try { return Directory.EnumerateDirectories(folder, "anthropic.claude-code-*").Any(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        try { return Directory.GetDirectories(folder, "anthropic.claude-code-*"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();

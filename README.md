@@ -2,7 +2,7 @@
 
 A three-column task board (TODO, DOING, DONE) for Windows, with an Android phone app that syncs with it over your own Tailscale network. The desktop app uses Windows Forms, the phone app uses .NET MAUI, and both run on .NET 10.
 
-Current version: 1.6.0
+Current version: 1.7.0
 
 ## Features
 
@@ -16,6 +16,7 @@ Current version: 1.6.0
 - Moving a card to DONE sets the completed date; moving it out clears it.
 - A "same day / daily" card is due the day it is created and shows "Due today". A TODO or DOING card past its due date shows "Overdue" and the date.
 - Daily tasks: a list of tasks that the PC copies to TODO on a schedule you choose. Each run replaces the cards of the run before. These cards show "Daily" instead of a due date and are never overdue.
+- Autorun: send a step's prompt to Claude Code on the PC in the background, get a notification when it is done, and answer Claude from the PC or the phone. It is off until you turn it on.
 - Categories you use are remembered and offered in the card editor.
 - Medication: today's doses, all medication, and a year of history, synced between the PC and the phone. Only the phone reminds you.
 - Changes are saved automatically.
@@ -38,7 +39,7 @@ Current version: 1.6.0
 - A home screen widget with the cards of one column.
 
 ## Requirements
-- **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
+- **Desktop:** Windows and .NET 10. Running prompts also needs Visual Studio Code with the Claude Code extension, signed in. Putting a prompt into a chat that is already open also needs DevAssist 1.1.0 or newer, turned on in that Visual Studio Code window.
 - **Git info on cards:** Git for Windows.
 - **Phone:** Android 10 (API 29) or newer. Phones only, portrait only.
 - **Sync:** Tailscale on the PC and the phone, signed in to the same account.
@@ -64,6 +65,7 @@ Current version: 1.6.0
 - **New chat:** right-click a Run button and choose "Run in a new Claude tab" to start a new chat instead. Without DevAssist in an open window, the prompt also opens in a new tab, and a message explains this once until Task Board restarts.
 - **Several windows:** if more than one Visual Studio Code window fits the project equally well, you choose which to use. The choice is remembered for that card until Task Board restarts.
 - **Queued prompts:** prompts queued on the phone are listed in a window on the PC, where you can run each one, dismiss it, or leave it for later. A queued step's button reads "Queued", and its "..." menu can remove it from the queue.
+- **Autorun:** see [Autorun](#autorun).
 - **Edit:** select a card and press F2, or right-click it and choose Edit card.
 - **Delete:** select a card and press Delete, or right-click it and choose Delete card, then confirm.
 - **Move and order:** drag a card to a place in its own or another column; a line shows where it lands. Alt+Up and Alt+Down, or its right-click menu, move the selected card one place. In TODO and DOING a card stays among the cards of its priority. This also works in the daily task list, and daily cards are added in that order.
@@ -77,7 +79,7 @@ Current version: 1.6.0
 ### Daily tasks
 Choose File > Settings to set how often daily tasks are added (Daily, Weekdays, Weekly, or Custom), on which days, and at what time. "Change daily tasks" opens the list, where you can add, edit, and delete them.
 
-At the set time the PC removes the older copies from every column, including DONE and those of daily tasks you have deleted, and adds new ones to TODO. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked and their prompts run on the copies, not on the daily task itself. Changes to a copy, ticked steps, and queued prompts go with it.
+At the set time the PC removes the older copies from every column, including DONE and those of daily tasks you have deleted, and adds new ones to TODO. Each copy gets the daily task's steps and prompts, all unticked; steps are ticked and their prompts run on the copies, not on the daily task itself. Changes to a copy, ticked steps, and queued prompts go with it, and an autorun of one of its steps is stopped.
 
 - **Missed runs:** if Task Board was closed or the PC was off or asleep at the set time, the tasks are added as soon as it runs again, even on a later day. Several missed runs add one set of cards. The status bar says when they were added late.
 - **Open windows:** a run waits while a card or dialog is open on the PC.
@@ -93,13 +95,43 @@ Choose View > Medication, or press Ctrl+M. The window stays open next to the boa
 - **"No answer yet"** means that a dose's time has passed, but the phone has not synced since, so it may have an answer. After the next sync it shows Taken, Skipped, or Missed.
 - Times follow the clock of the PC, so set the PC and the phone to the same time zone.
 
+### Autorun
+Run only fills in a prompt: you still send it yourself, and approve what Claude does. Autorun sends it for you, in the background, without opening Visual Studio Code.
+
+**Turn it on:** choose File > Settings, then "Autorun...". Both switches start off, and each asks you to confirm that you understand what Claude may do.
+- **Autorun on this PC** shows an Autorun button beside Run.
+- **Autorun prompts from the phone** lets every paired phone start prompts on this PC, answer Claude, and stop runs. It can only be changed here. The PC checks it again before each run.
+- **Model for every autorun** is Claude Code's own setting, or Fable, Opus, Sonnet, or Haiku.
+
+**What Claude may do:**
+
+| Step type | Files | Commands |
+|---|---|---|
+| Code, or no type | Changes, moves, and deletes files in the project folder without asking | Those that your Claude Code settings allow, and simple file commands |
+| Scope or Audit | No editing tools, unless you turn on "Allow edits" for an answer | Those that your Claude Code settings allow |
+
+- Any other command is refused. The run goes on without it, and the result lists what was refused. To let Claude build and test, allow those commands in Claude Code first, for example `Bash(dotnet build:*)` and `Bash(dotnet test:*)` under `permissions.allow` in the project's `.claude/settings.json`.
+- An allowed command can change files too, also in a Scope or Audit step.
+- Nothing is committed, undone, or ticked for you. If there were uncommitted changes before the run, the result says so. It also lists the files that are uncommitted afterwards.
+- The folder must be trusted in Visual Studio Code.
+
+**How it runs:**
+- Each run is a new conversation. Runs in the same project folder wait for each other, and up to three projects run at the same time.
+- A run stops after 60 minutes, or when you choose Stop on the PC or the phone. Changes made so far stay.
+- The PC stays awake during a run. Closing Task Board to the tray leaves runs going. File > Exit asks first, then stops them. After a crash or shutdown the step shows "Interrupted".
+- The PC notifies you when a run ends. Click the notification to open the step. Claude Notifier stays quiet for these runs.
+- Runs count towards the limits of your Claude plan.
+
+**Result and answers:** open a step's prompt to see the state of its last run, the conversation, and a box to answer in. An answer continues the same conversation. "Allow edits" counts for one answer. A new run replaces the conversation, and only the last 20,000 characters are kept; Claude Code keeps all of it.
+
 ### Import and export
 - **File > Import...** adds cards and daily tasks as copies, and can replace the daily schedule. You choose which parts to import.
-- **File > Export...** saves the board to a JSON file. Medication is never included.
+- **File > Export...** saves the board to a JSON file. Medication and autorun conversations are never included.
 - An older version of the app refuses to import a board file made with support for medication.
 
 ### Settings, tray, and closing
 - File > Settings also has "Run on startup" and "Minimize to tray when closed".
+- "Autorun..." in File > Settings is described under [Autorun](#autorun).
 - "Saved phrases..." in File > Settings adds, changes, and removes your own phrases, and sets which are on by default. You can change the text of the set phrases for Scope, Code, and Audit, and "Restore original" in the "..." menu brings the first wording back. They cannot be renamed or removed.
 - When there is medication, File > Settings shows how many there are, without showing any of them. "Delete it everywhere..." deletes all medication and its history after you confirm; the phone deletes it the next time it syncs and stops reminding you.
 - With the tray option on, closing the window hides the app in the tray. File > Exit always quits.
@@ -114,6 +146,10 @@ Choose View > Medication, or press Ctrl+M. The window stays open next to the boa
 - Tap a card to view it and its steps, or tap + to add one. Tap Edit in the view to change the card.
 - In the card view, type a step and tap Add. On a card with a GitHub repository you can also set its version and choose Scope, Code, Audit, or None, as on the PC. Tap a step to tick it. Drag the handle at its right to move it. Its "..." menu edits, moves, or deletes it (deleting asks first) and adds a prompt. The Prompt button shows a step's prompt, with Copy, Edit, and "Run on PC" buttons, and when it was last run.
 - "Run on PC" queues the prompt for the PC, which gets it at the next sync. The step's button then reads "Queued"; tap "Queued - cancel" to take it back.
+- **Autorun** sends the prompt to Claude Code on the PC and runs it there. The button only shows when "Autorun prompts from the phone" is on, on the PC. Before anything is sent, the app shows the project folder and whether Claude may edit files. A card without a project folder cannot be sent.
+  - The phone stays connected until the run ends, with a permanent notification, also when background sync is off. Then it notifies you; tap the notification to open the step. A locked phone shows only the result, such as "Prompt finished", not what it was about.
+  - The opened prompt shows the state, the conversation, and a box to answer in, as on the PC. Stop ends the run.
+  - A prompt that reaches the PC more than an hour late, for example because the PC was off, is not run. It waits in the PC's list of queued prompts. A late answer has to be sent again.
 - Add prompt starts with the step's text and the phrases that are on by default. In the step editor, tick saved phrases to add them to the end of the prompt, or save a new phrase.
 - Delete is a button in the editor. Undo is offered for 5 seconds; leaving the app during that time keeps the card.
 - Tap a web or GitHub link in the card view, or use its Open button in the editor; you are asked whether to use the browser or stay in the app. File and folder paths can be seen and edited but not opened.
@@ -129,6 +165,7 @@ Open Settings from the board's toolbar. It has:
 - medication reminders on this phone, and the time to be told when medication runs low (10:00 AM by default)
 - the daily schedule, and "Change daily tasks" to add, edit, and delete daily tasks
 - "Change saved phrases" to add, change, and remove your own phrases, set which are on by default, and change or restore the text of the set phrases
+- whether autorun is on for this phone (it is changed on the PC)
 - categories, to add or remove (cards that use a removed category keep it)
 - help with Tailscale
 
@@ -153,7 +190,7 @@ While the app is closed, it notifies you when:
 - other new cards arrive from the PC
 - syncing needs you: the phone must be paired again, an app needs updating, the board is too large, or the PC has been out of reach for a day
 
-Each kind can be silenced separately in Android's settings. Turning off "Sync in the background" stops all of it.
+Each kind can be silenced separately in Android's settings. Turning off "Sync in the background" stops all of it. Notifications about prompts that you sent with Autorun do not depend on it, and also show while the app is open.
 
 ## Set up sync
 1. Install Tailscale on the PC and the phone, and sign in to the same account on both.
@@ -166,7 +203,7 @@ The Sync window also lists paired phones, which you can revoke, and the last 50 
 
 **Good to know**
 - A phone pairs with one PC at a time. When you pair with a different PC, you choose whether to merge the phone's cards or wipe its board and medication first. Unpairing keeps the board on the phone.
-- The PC and the phone must use the same sync protocol. Version 1.6.0 and later does not sync with earlier versions, so update both.
+- The PC and the phone must use the same sync protocol. Version 1.7.0 and later does not sync with earlier versions, so update both.
 - Edits are merged field by field, so changes to different fields of the same card are both kept. If both sides change the same field, the later change wins. Steps are merged one by one in the same way, so steps added or ticked on either side are kept.
 - Each medication and dose record is merged as a whole, and the later change wins, except that removing a medication wins over any edit. If a medication changed on another device while you were editing it, saving asks whether to load the newer version or save yours.
 - The phone takes the PC's time during sync, so a wrong phone clock does not decide conflicts.
@@ -244,5 +281,6 @@ Good places to start:
 - `MainForm.Board.cs` (Desktop): what the desktop does with cards and daily tasks.
 - `BackgroundSync.cs` (Mobile, `Platforms/Android`): starts and stops the periodic job and the live sync service.
 - `WidgetBoard.cs` (Core) and `BoardWidget.cs` (Mobile, `Platforms/Android`): what the home screen widget shows, and how it is drawn.
+- `Autorun.cs` (Core): the order, limits, and checks of autoruns. `ClaudeRunner.cs` (Desktop) starts Claude Code for it.
 - `SyncNotices.cs` (Core): decides what the phone notifies you about.
 - `MauiProgram.cs` (Mobile): how the phone app is put together.

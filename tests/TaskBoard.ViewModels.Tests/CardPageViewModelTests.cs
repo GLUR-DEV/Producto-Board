@@ -33,6 +33,36 @@ public class CardPageViewModelTests
     }
 
     [Fact]
+    public void A_step_shows_its_run_and_sends_answers()
+    {
+        var id = _store.AddCard(new CardRecord { Title = "card", Folder = "C:\\card" });
+        var step = _store.AddStep(id, "a", "p", false, "", StepKind.Audit)!.Value;
+        using var vm = new CardPageViewModel(_store, _store.Snapshot().Cards[0], false, a => a(), () => Today, new PhoneAutorun(_store));
+        var row = vm.Steps[0];
+        Assert.False(row.CanAutorun); // the switch on the PC is off
+        _store.SetAutorunPhone(true);
+        Assert.True(row.CanAutorun);
+        Assert.Contains("can't edit", vm.ConfirmText(step));
+        Assert.Null(vm.Autorun(step));
+        Assert.True(row is { IsActive: true, CanAutorun: false, RunState: "Sent" });
+        _store.SaveRun(new RunRecord
+        {
+            StepId = step, CardId = id, State = RunState.Finished, Session = "s", Folder = "C:\\run", Note = "n",
+            Messages = [new(false, "p", default), new(true, "Which?", default)]
+        }, _store.Asks()[0]);
+        Assert.True(row is { IsActive: false, CanAnswer: true, AsksForEdits: true, RunState: "Finished", RunNote: "n" });
+        Assert.Equal("Please type an answer.", vm.SendAnswer(step));
+        (row.Answer, row.AllowEdits) = ("The first", true);
+        Assert.StartsWith("Folder: C:\\run\n\nClaude may change", vm.ConfirmText(step, answer: true));
+        Assert.Null(vm.SendAnswer(step));
+        Assert.True(row is { Answer: "", AllowEdits: false, CanAnswer: false });
+        Assert.Equal("The first", row.Messages[^1].Text);
+        Assert.True(_store.Asks()[0].AllowEdits);
+        _store.SetFolder(id, "");
+        Assert.Contains("no project folder", vm.Autorun(step));
+    }
+
+    [Fact]
     public void Daily_steps_cannot_be_ticked()
     {
         using var vm = Open(daily: true);

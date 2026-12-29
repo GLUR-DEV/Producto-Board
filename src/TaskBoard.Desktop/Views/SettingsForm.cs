@@ -24,7 +24,7 @@ internal sealed class SettingsForm : Form
     private bool _updating;   // true while the code (not the user) changes the drop-down or the day boxes
 
     public SettingsForm(bool runOnStartup, bool minimizeToTray, IReadOnlyCollection<DayOfWeek> dailyDays, TimeSpan dailyTime,
-        Action<Form> showPhrases, int medications, Func<Form, bool> deleteMedication)
+        Action<Form> showPhrases, Action<Form> showAutorun, int medications, Func<Form, bool> deleteMedication)
     {
         Text = "Settings";
         AutoScaleMode = AutoScaleMode.None;
@@ -155,8 +155,15 @@ internal sealed class SettingsForm : Form
         _phrases.Text = "Saved phrases...";
         _phrases.Width = Dp(160);
         _phrases.Height = Dp(30);
-        _phrases.Margin = new Padding(0, 0, 0, Dp(6));
+        _phrases.Margin = new Padding(0, 0, Dp(8), 0);
         _phrases.Click += (_, _) => showPhrases(this);
+        var autorun = new RoundedButton { Text = "Autorun...", Width = Dp(120), Height = Dp(30), Margin = Padding.Empty };
+        autorun.Click += (_, _) => showAutorun(this);
+        var prompts = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0, 0, 0, Dp(6))
+        };
+        prompts.Controls.AddRange([_phrases, autorun]);
 
         var medicationHeading = new Label
         {
@@ -227,7 +234,7 @@ internal sealed class SettingsForm : Form
         root.Controls.Add(dayRow, 0, 6);
         root.Controls.Add(_changeDaily, 0, 7);
         root.Controls.Add(phrasesHeading, 0, 8);
-        root.Controls.Add(_phrases, 0, 9);
+        root.Controls.Add(prompts, 0, 9);
         root.Controls.Add(medicationHeading, 0, 10);
         root.Controls.Add(medicationHint, 0, 11);
         root.Controls.Add(deleteAll, 0, 12);

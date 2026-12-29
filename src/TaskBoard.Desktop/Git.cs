@@ -21,6 +21,12 @@ internal static class Git
         return RepoInfo.FromStatus(status, tag ?? "");
     }
 
+    /// <summary>The files of the checkout that are not committed, or null when the folder is in none.</summary>
+    public static async Task<IReadOnlyList<string>?> ChangedFilesAsync(string folder) =>
+        (await RunAsync(TimeSpan.FromSeconds(10), ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false",
+            "-C", folder, "status", "--porcelain"]))?
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.Length > 3).Select(line => line[3..].Trim().Trim('"')).ToList();
+
     /// <summary>The repository on GitHub, or null. A private one is only found when Git is already signed in to it.</summary>
     public static async Task<RepoInfo?> ReadGitHubAsync(string repo) =>
         await RunAsync(TimeSpan.FromSeconds(20), ["-c", "core.askPass=", "-c", "versionsort.suffix=-", "ls-remote", "--symref",

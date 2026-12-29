@@ -63,8 +63,8 @@ public sealed class Stamped<T>
 
 public sealed class BoardDocument
 {
-    /// <summary>5 added steps, 6 added folders, phrases and running prompts, 7 added medication, 8 added places and the version and kind of steps, 9 added the Audit kind. An older app refuses the file, because it would drop them.</summary>
-    public const int CurrentVersion = 9;
+    /// <summary>5 added steps, 6 added folders, phrases and running prompts, 7 added medication, 8 added places and the version and kind of steps, 9 added the Audit kind, 10 added autoruns. An older app refuses the file, because it would drop them.</summary>
+    public const int CurrentVersion = 10;
 
     public int Version { get; set; } = CurrentVersion;
     public string DeviceId { get; set; } = "";
@@ -74,6 +74,12 @@ public sealed class BoardDocument
     public List<PhraseRecord> Phrases { get; set; } = new();
     public List<MedRecord> Medications { get; set; } = new();
     public List<DoseRecord> Doses { get; set; } = new();
+    /// <summary>The latest autorun of each step.</summary>
+    public List<RunRecord> Runs { get; set; } = new();
+    /// <summary>What a phone asked for and the PC has not dealt with yet.</summary>
+    public List<RunAsk> Asks { get; set; } = new();
+    /// <summary>Whether phones can start autoruns. Set on the PC.</summary>
+    public Stamped<bool> AutorunPhone { get; set; } = new();
     public Stamped<List<DayOfWeek>> DailyDays { get; set; } = new();
     public Stamped<string> DailyTime { get; set; } = new();
 

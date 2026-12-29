@@ -48,6 +48,8 @@ internal sealed partial class MainForm : Form
         _settings = DesktopSettings.Load();
         _server = new ServerController(Store, _settings);
         _runner = new PromptRunner(Store, Guarded);
+        _autorun = new Core.Autorun(Store, new ClaudeRunner(),
+            () => new(_settings.Autorun, _settings.AutorunPhone, _settings.AutorunModel ?? ""));
 
         AutoScaleMode = AutoScaleMode.None;
         Text = "Task Board";
@@ -242,6 +244,9 @@ internal sealed partial class MainForm : Form
         StartupRegistration.RepairPath();
         _showSignal = SingleInstance.OnShowRequested(() => BeginInvoke(RestoreFromTray));
         _server.Changed += OnServerChanged;
+        _autorun.ActiveChanged += OnRunsChanged;
+        _autorun.Ended += OnRunEnded;
+        _autorun.Open();
         if (_settings.ServerEnabled) _server.Start();
         Guarded(() =>
         {
@@ -272,6 +277,7 @@ internal sealed partial class MainForm : Form
             _medication?.Hide();
             Hide();
         }
+        else if (!e.Cancel && !StopRunsBeforeClosing(e.CloseReason)) e.Cancel = true;
         else if (!e.Cancel && !_session.Flush() && e.CloseReason != CloseReason.WindowsShutDown)
         {
             e.Cancel = MessageBox.Show(this, "Your latest changes could not be saved. Close anyway?",
@@ -286,6 +292,9 @@ internal sealed partial class MainForm : Form
         _queueForm?.Close();
         _medication?.Close();
         _server.Changed -= OnServerChanged;
+        _autorun.ActiveChanged -= OnRunsChanged;
+        _autorun.Ended -= OnRunEnded;
+        _autorun.CloseAsync().Wait(TimeSpan.FromSeconds(8)); // Windows ends what is left when this program ends
         _server.Stop();
         _session.Flush(); // a phone may have synced while closing
         _dailyTimer.Dispose();
@@ -337,6 +346,14 @@ internal sealed partial class MainForm : Form
         {
             if (e.Button == MouseButtons.Left) RestoreFromTray();
         };
+        _trayIcon.BalloonTipClicked += (_, _) => OpenEndedRun();
+        _trayIcon.BalloonTipClosed += (_, _) => HideTrayIcon();
+    }
+
+    /// <summary>A notification needs the icon, so it can be there while the window is open. It goes once the person is back.</summary>
+    private void HideTrayIcon()
+    {
+        if (_trayIcon is not null && Visible && ActiveForm is not null) _trayIcon.Visible = false;
     }
 
     private static Icon LoadTrayIcon()

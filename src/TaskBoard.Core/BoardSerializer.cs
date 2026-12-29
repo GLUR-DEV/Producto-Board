@@ -43,6 +43,8 @@ public static class BoardSerializer
             root.Remove("medications");
             root.Remove("doses");
             root.Remove("dailyRun");
+            // Nor what Claude said, or anything that could start a run
+            foreach (string name in new[] { "runs", "asks", "autorunPhone" }) root.Remove(name);
             var phrases = root["phrases"]!.AsArray();
             foreach (var phrase in phrases.ToList())
                 if (phrase!["removed"]!.GetValue<bool>()) phrases.Remove(phrase);
@@ -54,7 +56,7 @@ public static class BoardSerializer
         return root.ToJsonString(Options);
     }
 
-    /// <summary>Reads versions 3 to 9. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
+    /// <summary>Reads versions 3 to 10. Bad records are skipped and reported in <paramref name="rejected"/>.</summary>
     /// <param name="classify">Version 3 resources have no kind, so the desktop supplies it.</param>
     public static BoardDocument Deserialize(string json, HybridClock clock,
         Func<string, ResourceKind> classify, List<string> rejected)
@@ -118,13 +120,20 @@ public static class BoardSerializer
         var daily = Read("dailyTasks");
         var meds = ReadEach<MedRecord>("medications", MedRules.Clean, m => m.Stamp);
         var doses = ReadEach<DoseRecord>("doses", MedRules.Clean, d => d.Stamp);
-        foreach (string list in new[] { "cards", "dailyTasks", "medications", "doses" }) root.Remove(list);
+        var runs = ReadEach<RunRecord>("runs", RunRules.Clean, r => r.Stamp);
+        var asks = ReadEach<RunAsk>("asks", RunRules.Clean, a => a.Stamp);
+        foreach (string list in new[] { "cards", "dailyTasks", "medications", "doses", "runs", "asks" }) root.Remove(list);
         var document = root.Deserialize<BoardDocument>(Options)!;
         document.Version = BoardDocument.CurrentVersion;
         document.Cards = cards;
         document.DailyTasks = daily;
         document.Medications = meds.DistinctBy(m => m.Id).ToList();
         document.Doses = doses.DistinctBy(d => d.Id).ToList();
+        document.Runs = runs.DistinctBy(r => r.StepId).ToList();
+        document.Asks = asks.DistinctBy(a => a.StepId).ToList();
+        document.AutorunPhone ??= new();
+        document.AutorunPhone.Stamp ??= "";
+        clock.Observe(document.AutorunPhone.Stamp);
         document.Phrases = (document.Phrases ?? new()).Where(p => p is not null).DistinctBy(p => p.Id).ToList();
         foreach (var p in document.Phrases)
         {

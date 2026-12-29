@@ -47,7 +47,11 @@ public class MainApplication(IntPtr handle, JniHandleOwnership ownership) : Maui
     public override void OnCreate()
     {
         base.OnCreate();
-        // Android allows this one only for a running app, not in the manifest
+        // Android allows these only for a running app, not in the manifest
         RegisterReceiver(new UnlockReceiver(), new IntentFilter(Intent.ActionUserPresent));
+        var screen = new IntentFilter(Intent.ActionUserPresent);
+        screen.AddAction(Intent.ActionScreenOff);
+        screen.AddAction(Intent.ActionScreenOn);
+        RegisterReceiver(new LockReceiver(), screen);
     }
 }

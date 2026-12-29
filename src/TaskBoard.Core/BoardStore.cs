@@ -42,6 +42,10 @@ public sealed partial class BoardStore
         foreach (var p in _doc.Phrases) { _clock.Observe(p.Stamp); _seq = Math.Max(_seq, p.Seq ?? 0); }
         foreach (var m in _doc.Medications) { _clock.Observe(m.Stamp); _seq = Math.Max(_seq, m.Seq ?? 0); }
         foreach (var d in _doc.Doses) { _clock.Observe(d.Stamp); _seq = Math.Max(_seq, d.Seq ?? 0); }
+        foreach (var r in _doc.Runs) { _clock.Observe(r.Stamp); _seq = Math.Max(_seq, r.Seq ?? 0); }
+        foreach (var a in _doc.Asks) { _clock.Observe(a.Stamp); _seq = Math.Max(_seq, a.Seq ?? 0); }
+        _clock.Observe(_doc.AutorunPhone.Stamp);
+        _seq = Math.Max(_seq, _doc.AutorunPhone.Seq ?? 0);
         AddStarterPhrases(_doc);
         _clock.Observe(_doc.DailyDays.Stamp);
         _clock.Observe(_doc.DailyTime.Stamp);
@@ -254,7 +258,7 @@ public sealed partial class BoardStore
         var log = new List<Overwrite>();
         Commit(() =>
         {
-            var result = BoardMerger.Merge(_doc, incoming);
+            var result = BoardMerger.Merge(_doc, incoming, fromPc: _role == StoreRole.Client);
             _doc = result.Document;
             log = result.Log;
             foreach (var c in _doc.Cards.Concat(_doc.DailyTasks))
@@ -285,6 +289,9 @@ public sealed partial class BoardStore
                 if (_role == StoreRole.Hub && result.Changed.Contains(d)) _doc.Doses[i] = d with { Seq = ++_seq };
             }
             if (result.Changed.Contains(_doc.DailyDays) || result.Changed.Contains(_doc.DailyTime)) TrackSchedule();
+            foreach (var r in _doc.Runs) _clock.Observe(r.Stamp);
+            foreach (var a in _doc.Asks) _clock.Observe(a.Stamp);
+            _clock.Observe(_doc.AutorunPhone.Stamp);
             bool pruned = Prune();
             _clock.Observe(_doc.DailyDays.Stamp);
             _clock.Observe(_doc.DailyTime.Stamp);
@@ -304,6 +311,10 @@ public sealed partial class BoardStore
         all.Phrases.RemoveAll(p => !(p.Seq > seq));
         all.Medications.RemoveAll(m => !(m.Seq > seq));
         all.Doses.RemoveAll(d => !(d.Seq > seq));
+        // Runs are only told by the PC, and phones do not hear what other phones ask
+        all.Runs.Clear();
+        all.AutorunPhone = new();
+        all.Asks.RemoveAll(a => !(a.Seq > seq));
         if (!(all.DailyDays.Seq > seq)) all.DailyDays = new();
         if (!(all.DailyTime.Seq > seq)) all.DailyTime = new();
         all.DailyRun = null;
@@ -319,6 +330,7 @@ public sealed partial class BoardStore
         lock (_gate)
         {
             if (!change()) return;
+            PruneRuns();
             version = ++_version;
         }
         Changed?.Invoke(remote, version);

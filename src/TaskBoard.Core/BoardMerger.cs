@@ -38,7 +38,8 @@ public static class BoardMerger
         ("kind", s => s.Kind == StepKind.None ? "" : s.Kind.ToString(), (to, from) => to.Kind = from.Kind),
     };
 
-    public static MergeResult Merge(BoardDocument local, BoardDocument incoming)
+    /// <param name="fromPc">Autoruns belong to the PC: a phone takes over what it says, and the PC takes nothing but requests.</param>
+    public static MergeResult Merge(BoardDocument local, BoardDocument incoming, bool fromPc = false)
     {
         var changed = new HashSet<object>();
         var log = new List<Overwrite>();
@@ -52,6 +53,9 @@ public static class BoardMerger
             Phrases = PhraseList(local.Phrases, incoming.Phrases, changed, log),
             Medications = Meds(local.Medications, incoming.Medications, changed),
             Doses = Doses(local.Doses, incoming.Doses, changed),
+            Runs = fromPc ? Runs(local.Runs, incoming.Runs, changed) : local.Runs.ToList(),
+            Asks = fromPc ? local.Asks.ToList() : Asks(local, incoming.Asks, changed),
+            AutorunPhone = Told(local.AutorunPhone, incoming.AutorunPhone, fromPc, changed),
             DailyDays = Value(local.DailyDays, incoming.DailyDays,
                 v => string.Join(",", v ?? new()), "dailyDays", changed, log),
             DailyTime = Value(local.DailyTime, incoming.DailyTime, v => v ?? "", "dailyTime", changed, log),
@@ -252,6 +256,40 @@ public static class BoardMerger
             changed.Add(next);
         }
         return all.Values.ToList();
+    }
+
+    private static List<RunRecord> Runs(List<RunRecord> local, List<RunRecord> incoming, HashSet<object> changed)
+    {
+        var all = local.ToDictionary(r => r.StepId);
+        foreach (var next in incoming.Select(RunRules.Clean))
+        {
+            if (all.GetValueOrDefault(next.StepId)?.Stamp == next.Stamp) continue;
+            all[next.StepId] = next with { Seq = null };
+            changed.Add(all[next.StepId]);
+        }
+        return all.Values.ToList();
+    }
+
+    private static List<RunAsk> Asks(BoardDocument local, List<RunAsk> incoming, HashSet<object> changed)
+    {
+        var all = local.Asks.ToDictionary(a => a.StepId);
+        foreach (var next in incoming)
+        {
+            // Sent again, because the phone did not hear that it arrived
+            if (local.Runs.Exists(r => r.StepId == next.StepId && r.Handled.Contains(next.Id))) continue;
+            if (all.TryGetValue(next.StepId, out var mine) && string.CompareOrdinal(next.Stamp, mine.Stamp) <= 0) continue;
+            all[next.StepId] = next with { Seq = null };
+            changed.Add(all[next.StepId]);
+        }
+        return all.Values.ToList();
+    }
+
+    private static Stamped<bool> Told(Stamped<bool> mine, Stamped<bool> theirs, bool fromPc, HashSet<object> changed)
+    {
+        if (!fromPc || theirs.Stamp.Length == 0 || theirs.Stamp == mine.Stamp) return mine;
+        var result = new Stamped<bool> { Value = theirs.Value, Stamp = theirs.Stamp };
+        changed.Add(result);
+        return result;
     }
 
     private static Stamped<T> Value<T>(Stamped<T> mine, Stamped<T> theirs, Func<T?, string> show,

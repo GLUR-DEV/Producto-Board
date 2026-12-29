@@ -90,10 +90,10 @@ internal sealed class RoundedButton : Control, IButtonControl
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        Color fill = Primary
+        Color fill = !Enabled ? Theme.Field : Primary
             ? (_hover ? Theme.AccentHover : Theme.Accent)
             : (_hover ? Theme.ButtonHover : Theme.ButtonFill);
-        Color border = Focused || _isDefault ? Theme.Accent : Primary ? fill : Theme.CardBorder;
+        Color border = Focused || _isDefault ? Theme.Accent : Primary && Enabled ? fill : Theme.CardBorder;
 
         using (var path = Gfx.RoundRect(new Rectangle(0, 0, Width - 1, Height - 1), LogicalToDeviceUnits(7)))
         using (var brush = new SolidBrush(fill))
@@ -103,7 +103,7 @@ internal sealed class RoundedButton : Control, IButtonControl
             g.DrawPath(pen, path);
         }
 
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, Primary ? Color.White : Theme.TextSoft,
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, !Enabled ? Theme.TextDisabled : Primary ? Color.White : Theme.TextSoft,
             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }

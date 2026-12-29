@@ -225,14 +225,14 @@ public sealed partial class BoardStore
     /// <summary>A year of history would make every copy of the board slow, so these records are shared instead of copied.</summary>
     private BoardDocument CopyDocument()
     {
-        var (meds, doses) = (_doc.Medications, _doc.Doses);
-        (_doc.Medications, _doc.Doses) = ([], []);
+        var (meds, doses, runs, asks) = (_doc.Medications, _doc.Doses, _doc.Runs, _doc.Asks);
+        (_doc.Medications, _doc.Doses, _doc.Runs, _doc.Asks) = ([], [], [], []);
         try
         {
             var copy = Copy(_doc);
-            (copy.Medications, copy.Doses) = (meds.ToList(), doses.ToList());
+            (copy.Medications, copy.Doses, copy.Runs, copy.Asks) = (meds.ToList(), doses.ToList(), runs.ToList(), asks.ToList());
             return copy;
         }
-        finally { (_doc.Medications, _doc.Doses) = (meds, doses); }
+        finally { (_doc.Medications, _doc.Doses, _doc.Runs, _doc.Asks) = (meds, doses, runs, asks); }
     }
 }

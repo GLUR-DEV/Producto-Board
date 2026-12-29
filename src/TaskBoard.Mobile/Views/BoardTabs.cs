@@ -46,14 +46,16 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
     }
 
     /// <summary>Opens the view of a card, or the editor for a new one when there is no id.</summary>
-    private Task OpenAsync(Guid? id) => _opening ? Task.CompletedTask : _shown = ShowAsync(id); // a double tap must not open two
+    private Task OpenAsync(Guid? id) => ShowAsync(id, null);
 
-    private async Task ShowAsync(Guid? id)
+    private Task ShowAsync(Guid? id, Guid? step) => _opening ? Task.CompletedTask : _shown = ShowOneAsync(id, step); // a double tap must not open two
+
+    private async Task ShowOneAsync(Guid? id, Guid? step)
     {
         _opening = true;
         try
         {
-            if (id is { } card) await CardViewPage.ShowAsync(Navigation, _viewModel, card);
+            if (id is { } card) await CardViewPage.ShowAsync(Navigation, _viewModel, card, step);
             else if (await CardEditorPage.ShowAsync(Navigation, _viewModel.CreateEditor()!) == EditorResult.Saved)
                 CurrentPage = Children[0]; // new cards go to TODO
         }
@@ -61,7 +63,7 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
     }
 
     /// <summary>
-    /// Opens what was tapped on the home screen widget. An open editor stays, because it may hold unsaved changes;
+    /// Opens what was tapped on the home screen widget, or the step that a notification is about. An open editor stays, because it may hold unsaved changes;
     /// the view of another card makes way.
     /// </summary>
     public async Task OpenLinkAsync(WidgetLink link)
@@ -73,7 +75,11 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
             if (Navigation.ModalStack.Count > 0)
             {
                 if (Navigation.ModalStack is not [CardViewPage shown]) return;
-                if (link.Card is { } same && shown.CardId == same) return;
+                if (link.Card is { } same && shown.CardId == same)
+                {
+                    if (link.Step is { } step) await shown.ShowStepAsync(step);
+                    return;
+                }
                 if (!await shown.TryCloseAsync()) return;
                 await _shown;
             }
@@ -82,7 +88,7 @@ public sealed class BoardTabs : Microsoft.Maui.Controls.TabbedPage
         }
         finally { _linking = false; }
         // A card that has gone meanwhile opens nothing, so its column shows
-        if (link.IsNew || link.Card is not null) await OpenAsync(link.Card);
+        if (link.IsNew || link.Card is not null) await ShowAsync(link.Card, link.Step);
     }
 
     private async Task OpenMedsAsync()

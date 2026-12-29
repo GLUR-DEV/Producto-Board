@@ -41,6 +41,7 @@ public sealed class PairingService(PhoneBoard board, ITokenStore tokens, PhoneSe
             board.Store.Clear();
             board.Flush();
         }
+        else board.Store.ForgetRuns(); // the PC sends its own
         (settings.Host, settings.ServerId, settings.DeviceName, settings.LastSync) = (host, serverId ?? "", deviceName, null);
         settings.Save();
         return PairResult.Paired;
@@ -50,6 +51,7 @@ public sealed class PairingService(PhoneBoard board, ITokenStore tokens, PhoneSe
     public async Task UnpairAsync()
     {
         await tokens.ClearAsync();
+        board.Store.ForgetRuns();
         settings.LastSync = null;
         settings.Save();
     }

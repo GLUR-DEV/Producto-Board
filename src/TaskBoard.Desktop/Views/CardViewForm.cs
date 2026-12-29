@@ -13,6 +13,7 @@ internal sealed class CardViewForm : Form
     private readonly CardPageViewModel _card;
     private readonly Action<Action> _guarded;
     private readonly Func<Form, Guid, bool, Task> _run;
+    private readonly Action<Form, Guid> _autorun;
     private readonly RepoWatch _repos;
     private readonly VerticalScrollPanel _scroll = new() { Dock = DockStyle.Fill, BackColor = Theme.Window };
     private readonly TextBox _newStep = new();
@@ -38,10 +39,12 @@ internal sealed class CardViewForm : Form
     /// <param name="card">Disposed by the caller.</param>
     /// <param name="guarded">Runs something that shows another dialog, so the board waits with its own work.</param>
     /// <param name="run">Runs the prompt of the step with this id in Claude Code. True asks for a new tab.</param>
+    /// <param name="autorun">Runs it in the background.</param>
     /// <param name="repos">The Git info of the card's repository. The board keeps it up to date.</param>
-    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, bool, Task> run, RepoWatch repos)
+    public CardViewForm(CardPageViewModel card, Action<Action> guarded, Func<Form, Guid, bool, Task> run,
+        Action<Form, Guid> autorun, RepoWatch repos)
     {
-        (_card, _guarded, _run, _repos) = (card, guarded, run, repos);
+        (_card, _guarded, _run, _autorun, _repos) = (card, guarded, run, autorun, repos);
         AutoScaleMode = AutoScaleMode.None;
         MaximizeBox = MinimizeBox = ShowInTaskbar = ShowIcon = false;
         StartPosition = FormStartPosition.CenterParent;
@@ -160,6 +163,7 @@ internal sealed class CardViewForm : Form
     {
         int scroll = -_scroll.AutoScrollPosition.Y;
         var focused = _rows.Find(r => r.ContainsFocus)?.Step.Id;
+        int? cursor = _rows.Find(r => r.ContainsFocus)?.AnswerCursor;
         var card = _card.Card;
         var display = _card.Display;
         Text = card.Title;
@@ -203,6 +207,9 @@ internal sealed class CardViewForm : Form
             row.PromptToggled += () => { step.IsExpanded = !step.IsExpanded; OnRefreshed(); };
             row.EditRequested += () => Edit(step, promptFirst: true);
             row.RunRequested += async newTab => await _run(this, step.Id, newTab);
+            row.AutorunRequested += () => _autorun(this, step.Id);
+            row.StopRequested += () => _card.StopRun(step.Id);
+            row.AnswerSent += () => Send(step);
             row.MenuRequested += under => ShowMenu(step, under);
             row.Grip.Started += () => StartDrag(row);
             row.Grip.Moved += ShowDropLine;
@@ -218,7 +225,9 @@ internal sealed class CardViewForm : Form
         _scroll.ResumeLayout();
         Arrange();
         _scroll.AutoScrollPosition = new Point(0, scroll);
-        if (focused is { } id) _rows.Find(r => r.Step.Id == id)?.FocusTick();
+        if (focused is not { } id || _rows.Find(r => r.Step.Id == id) is not { } same) return;
+        if (cursor is { } at) same.FocusAnswer(at);
+        else same.FocusTick();
     }
 
     private static readonly Font TitleFont = new("Segoe UI Semibold", 12f);
@@ -373,6 +382,20 @@ internal sealed class CardViewForm : Form
             if (dialog.WasDeleted)
                 MessageBox.Show(this, "This step was deleted on another device, so nothing was saved.", "Task Board");
         });
+    }
+
+    private void Send(StepRow step)
+    {
+        if (_card.SendAnswer(step.Id) is { } problem) Dialog(() => MessageBox.Show(this, problem, "Task Board"));
+    }
+
+    /// <summary>Opens the prompt of a step and brings it into view.</summary>
+    public void ShowStep(Guid id)
+    {
+        if (_card.Steps.FirstOrDefault(s => s.Id == id) is not { } step) return;
+        step.IsExpanded = true;
+        Rebuild();
+        if (_rows.Find(r => r.Step.Id == id) is { } row) _scroll.ScrollControlIntoView(row);
     }
 
     private void Delete(StepRow step) => Dialog(() =>

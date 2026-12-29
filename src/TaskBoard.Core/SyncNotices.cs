@@ -7,13 +7,17 @@ public interface INotifier
     void ShowNewCards(string title, string text);
     /// <param name="pairAgain">Tapping it should open the pairing screen.</param>
     void ShowProblem(string title, string text, bool pairAgain);
+    /// <summary>An autorun that this phone sent has ended.</summary>
+    /// <param name="open">The address that opens its step.</param>
+    void ShowRun(Guid step, string title, string text, string open);
     void ClearProblem();
     void ClearAll();
 }
 
 /// <summary>
 /// Decides what the person is told while the app is hidden: daily cards added, other new cards from the PC,
-/// and sync problems. Nothing is shown while the app is open, because the board and status chip show it.
+/// and sync problems. Those are not shown while the app is open, because the board and status chip show it.
+/// The end of an autorun is always told, because the person waits for it.
 /// </summary>
 public sealed class SyncNotices : IDisposable
 {
@@ -27,12 +31,14 @@ public sealed class SyncNotices : IDisposable
     private readonly INotifier _notifier;
     private readonly TimeProvider _time;
     private readonly HashSet<Guid> _known;
+    private readonly HashSet<(Guid, DateTimeOffset)> _ended; // not by stamp, which also changes when the PC deals with a late Stop
     private volatile bool _visible;
 
     public SyncNotices(BoardStore store, SyncController sync, PhoneSettings settings, INotifier notifier, TimeProvider? time = null)
     {
         (_store, _sync, _settings, _notifier, _time) = (store, sync, settings, notifier, time ?? TimeProvider.System);
         _known = store.Snapshot().Cards.Select(c => c.Id).ToHashSet();
+        _ended = store.Runs().Where(r => r.HasEnded).Select(r => (r.StepId, r.Since)).ToHashSet();
         store.Changed += OnStoreChanged;
         sync.Changed += OnSyncChanged;
     }
@@ -58,13 +64,21 @@ public sealed class SyncNotices : IDisposable
     private void OnStoreChanged(bool remote, long version)
     {
         List<CardRecord> daily, other;
+        List<RunRecord> ended;
+        var board = _store.Snapshot();
         lock (_gate)
         {
-            var cards = _store.Snapshot().Cards;
+            var cards = board.Cards;
+            ended = board.Runs.Where(r => r.HasEnded && _ended.Add((r.StepId, r.Since))).ToList();
             (daily, other) = Classify(_known, cards);
             _known.UnionWith(cards.Select(c => c.Id));
         }
-        if (!remote || !MayShow) return;
+        if (!remote) return;
+        foreach (var run in ended.Where(r => r.IsNews && r.Device == board.DeviceId))
+            if (board.Cards.Find(c => c.Id == run.CardId) is { } card && card.Steps.Find(s => s.Id == run.StepId) is { } step)
+                _notifier.ShowRun(step.Id, RunRules.NoticeTitle(run), RunRules.NoticeText(run, step.Text),
+                    new WidgetLink(card.Status, card.Id, Step: step.Id).ToString());
+        if (!MayShow) return;
         if (daily.Count > 0)
             _notifier.ShowDaily(daily.Count == 1 ? "Daily task added to TODO" : $"{daily.Count} daily tasks added to TODO", Titles(daily));
         if (other.Count > 0)

@@ -102,6 +102,34 @@ public class SyncClientTests
     }
 
     [Fact]
+    public async Task AutorunRequestsReachThePcOnceAndItsRunsComeBack()
+    {
+        await using var r = await Shared();
+        var card = First(r.Pc).Id;
+        var step = r.Pc.AddStep(card, "a", "prompt")!.Value;
+        r.Pc.SetAutorunPhone(true);
+        await r.Sync();
+        Assert.True(r.Phone.AutorunPhone);
+        Assert.True(r.Phone.Ask(card, step, RunAction.Start));
+        await r.Sync();
+        var ask = Assert.Single(r.Pc.Asks());
+        Assert.Equal((RunAction.Start, step), (ask.Action, ask.StepId));
+        Assert.Single(r.Phone.Asks()); // until the PC has dealt with it
+        await r.RestartPhone();
+        r.Pc.SaveRun(new RunRecord { StepId = step, CardId = card, State = RunState.Running, Folder = "C:\\a", Device = ask.Device, Since = DateTimeOffset.UtcNow }, ask, started: true);
+        await r.Sync();
+        await r.Sync();
+        Assert.Empty(r.Phone.Asks());
+        Assert.Empty(r.Pc.Asks());
+        Assert.Equal(RunState.Running, r.Phone.FindRun(step)!.State);
+        r.Pc.SetAutorunPhone(false);
+        await r.Sync();
+        Assert.False(r.Phone.AutorunPhone);
+        r.Phone.ForgetRuns();
+        Assert.Empty(r.Phone.Runs());
+    }
+
+    [Fact]
     public async Task StepsChangedOnBothSidesAreAllKept()
     {
         await using var r = await Shared();

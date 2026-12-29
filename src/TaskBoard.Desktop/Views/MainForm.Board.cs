@@ -17,6 +17,9 @@ internal sealed partial class MainForm
     private bool _refreshPending;     // another device changed the board while a dialog or drag was open
     private int _modalDepth;
     private readonly PromptRunner _runner;
+    private readonly Core.Autorun _autorun;
+    private (Guid Card, Guid Step)? _endedRun;   // what the last notification was about
+    private (Guid Card, CardViewForm Form)? _view;
     private readonly RepoWatch _repos = new();
     private readonly Core.PromptQueue _queue = new();
     private PromptQueueForm? _queueForm;
@@ -30,7 +33,7 @@ internal sealed partial class MainForm
 
     private void OnBoardChanged(bool remote, long version)
     {
-        if (!remote)
+        if (!remote && !InvokeRequired) // an autorun changes the board from another thread
         {
             RefreshCurrent();
             UpdateQueue();
@@ -92,6 +95,7 @@ internal sealed partial class MainForm
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);
+        HideTrayIcon();
         RefreshRepos(TimeSpan.FromSeconds(5));
     }
 
@@ -198,7 +202,7 @@ internal sealed partial class MainForm
         _message.Text = $"Added \"{item.Title}\" to {(_dailyMode ? "the daily tasks" : "TODO")}";
     }
 
-    private void ViewCard(Guid id)
+    private void ViewCard(Guid id, Guid? step = null)
     {
         if (_viewing || _modalDepth > 0) return;    // the second click of a double click
         var board = Store.Snapshot();
@@ -209,15 +213,77 @@ internal sealed partial class MainForm
         try
         {
             using var view = new Core.ViewModels.CardPageViewModel(Store, card, _dailyMode, OnUi,
-                () => DateOnly.FromDateTime(DateTime.Today));
-            using var dialog = new CardViewForm(view, Guarded, (form, step, newTab) => _runner.RunAsync(form, id, step, newTab),
-                _repos);
+                () => DateOnly.FromDateTime(DateTime.Today), _autorun);
+            using var dialog = new CardViewForm(view, Guarded, (form, at, newTab) => _runner.RunAsync(form, id, at, newTab),
+                (form, at) => Autorun(form, id, at), _repos);
+            _view = (id, dialog);
+            if (step is { } wanted) dialog.Shown += (_, _) => dialog.ShowStep(wanted);
             dialog.ShowDialog(this);
             if (view.IsGone) _message.Text = $"\"{view.Card.Title}\" was removed, so its view was closed";
         }
-        finally { _viewing = false; }
+        finally { (_viewing, _view) = (false, null); }
         if (_refreshPending) RefreshCurrent();
         RunDaily();   // it waited for the view to close
+    }
+
+    // ---- Autorun --------------------------------------------------------------
+
+    private void Autorun(Form owner, Guid cardId, Guid stepId)
+    {
+        // Here someone can still pick the folder, which a phone can't
+        if (Store.Snapshot().Cards.Find(c => c.Id == cardId && c.Deleted is null) is not { } card
+            || _runner.FolderFor(owner, card) is null) return;
+        if (_autorun.Start(cardId, stepId) is { } problem) _runner.Show(owner, problem);
+    }
+
+    private void OnRunsChanged() => OnUi(() => ClaudeRunner.KeepAwake(_autorun.Active > 0));
+
+    private void OnRunEnded(Core.RunRecord run, string step) => OnUi(() =>
+    {
+        if (_trayIcon is null || IsDisposed) return;
+        string text = Core.RunRules.NoticeText(run, step);
+        _endedRun = (run.CardId, run.StepId);
+        _trayIcon.Visible = true;
+        _trayIcon.ShowBalloonTip(10_000, Core.RunRules.NoticeTitle(run), text.Length > 250 ? Core.Limits.Cut(text, 247) + "..." : text,
+            run.State == Core.RunState.Finished ? ToolTipIcon.Info : ToolTipIcon.Warning);
+    });
+
+    /// <summary>The notification about a run was clicked.</summary>
+    private void OpenEndedRun()
+    {
+        RestoreFromTray();
+        if (_endedRun is not { } run) return;
+        if (_view is { } open)
+        {
+            if (open.Card == run.Card) open.Form.ShowStep(run.Step);
+            return;
+        }
+        if (_modalDepth > 0) return;
+        if (_dailyMode) ExitDailyMode();
+        ViewCard(run.Card, run.Step);
+    }
+
+    /// <summary>False when the person wants to stay because prompts still run.</summary>
+    private bool StopRunsBeforeClosing(CloseReason reason)
+    {
+        int active = _autorun.Active;
+        if (active == 0 || reason == CloseReason.WindowsShutDown) return true;
+        var answer = DialogResult.No;
+        Guarded(() => answer = MessageBox.Show(this, $"{(active == 1 ? "A prompt is" : $"{active} prompts are")} still running or waiting.\n\n"
+            + "Exit Task Board and stop " + (active == 1 ? "it" : "them") + "? Changes made so far stay.",
+            "Task Board", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2));
+        return answer == DialogResult.Yes;
+    }
+
+    private void ShowAutorun(Form owner)
+    {
+        using var dialog = new AutorunForm(_settings, () =>
+        {
+            if (!_settings.TrySave())
+                MessageBox.Show(owner, "Could not save the settings file, so this lasts until Task Board closes.", "Task Board");
+            _autorun.SettingsChanged();
+        });
+        dialog.ShowDialog(owner);
     }
 
     private void OnUi(Action action)
@@ -338,7 +404,7 @@ internal sealed partial class MainForm
     private void ShowSettings()
     {
         var (days, time) = DailySchedule.Of(Store.Snapshot());
-        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time, ShowPhrases,
+        using var dialog = new SettingsForm(StartupRegistration.IsEnabled(), _settings.MinimizeToTray, days, time, ShowPhrases, ShowAutorun,
             Store.MedicationCount(), DeleteMedication);
         if (ShowModal(dialog) != DialogResult.OK) return;
 

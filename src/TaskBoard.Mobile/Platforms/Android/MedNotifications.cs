@@ -115,15 +115,7 @@ public sealed class MedNotifications : IMedNotifier, IMedSystem
         string channel, string hiddenTitle)
     {
         var hidden = quietCopy(Start(channel, hiddenTitle, "Unlock and open it to see more.")).SetVisibility(NotificationVisibility.Public).Build();
-        var guard = (KeyguardManager)Context.GetSystemService(Context.KeyguardService)!;
-        bool hide = guard is { IsKeyguardLocked: true, IsDeviceSecure: true } && ShowsPrivateWhenLocked();
-        _manager.Notify(tag, id, hide ? hidden : builder.SetPublicVersion(hidden).Build());
-    }
-
-    private static bool ShowsPrivateWhenLocked()
-    {
-        try { return AndroidSettings.Secure.GetInt(Context.ContentResolver, "lock_screen_allow_private_notifications", 1) != 0; }
-        catch (Java.Lang.SecurityException) { return true; } // not told, so assume that names would be seen
+        _manager.Notify(tag, id, LockScreen.Hides() ? hidden : builder.SetPublicVersion(hidden).Build());
     }
 
     private static Notification.Action Button(string text, string action, MedNotice notice, int number) =>
