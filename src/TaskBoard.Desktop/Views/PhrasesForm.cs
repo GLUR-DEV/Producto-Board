@@ -60,13 +60,17 @@ internal sealed class PhrasesForm : Form
         int scroll = -_scroll.AutoScrollPosition.Y;
         _scroll.SuspendLayout();
         foreach (var old in _scroll.Controls.Cast<Control>().ToList()) old.Dispose();
-        Add(new WrapText("Tick these under a prompt to add them at its end.", Theme.Body, Theme.TextMuted));
-        foreach (var phrase in _phrases.Items)
+        Add(new WrapText("Tick these under a prompt to add them to it.", Theme.Body, Theme.TextMuted));
+        void AddRow(PhraseRecord phrase)
         {
             var row = new Row(phrase);
             row.More.Click += (_, _) => ShowMenu(phrase, row.More);
             Add(row);
         }
+        Add(new WrapText("Set phrases, for the type of a step", Theme.Body, Theme.Accent));
+        foreach (var phrase in _phrases.SetItems) AddRow(phrase);
+        Add(new WrapText("Your phrases", Theme.Body, Theme.Accent));
+        foreach (var phrase in _phrases.Items) AddRow(phrase);
         if (_phrases.Items.Count == 0) Add(new WrapText("No phrases yet.", Theme.Body, Theme.TextDim));
         _add.Enabled = _phrases.CanAdd;
         _scroll.ResumeLayout();
@@ -106,6 +110,17 @@ internal sealed class PhrasesForm : Form
         int at = _phrases.Items.ToList().FindIndex(p => p.Id == phrase.Id);
         _menu.Items.Clear();
         _menu.Items.Add("&Edit...", null, (_, _) => Edit(phrase));
+        if (Phrases.KindOf(phrase.Id) != StepKind.None)
+        {
+            _menu.Items.Add("&Restore original", null, (_, _) =>
+            {
+                if (MessageBox.Show(this, $"Give \"{phrase.Name}\" its original wording? Prompts that already contain yours keep it.", "Restore phrase",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                    _phrases.Restore(phrase.Id);
+            }).Enabled = PhrasesViewModel.CanRestore(phrase);
+            _menu.Show(under, new Point(0, under.Height));
+            return;
+        }
         _menu.Items.Add("Move &up", null, (_, _) => _phrases.Move(phrase.Id, up: true)).Enabled = at > 0;
         _menu.Items.Add("Move &down", null, (_, _) => _phrases.Move(phrase.Id, up: false)).Enabled = at < _phrases.Items.Count - 1;
         _menu.Items.Add("&Delete", null, (_, _) =>
@@ -174,7 +189,7 @@ internal sealed class PhraseEditorForm : Form
 {
     public PhraseEditorForm(PhraseEditorViewModel phrase)
     {
-        Text = phrase.IsNew ? "New phrase" : "Edit phrase";
+        Text = phrase.Heading;
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = ShowInTaskbar = false;
@@ -226,11 +241,14 @@ internal sealed class PhraseEditorForm : Form
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (int row = 0; row < 7; row++)
             root.RowStyles.Add(row == 3 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
-        root.Controls.Add(Caption("Name", 0), 0, 0);
-        root.Controls.Add(name, 0, 1);
-        root.Controls.Add(Caption("Phrase, added as one line at the end of the prompt", Dp(10)), 0, 2);
+        if (!phrase.IsSet)
+        {
+            root.Controls.Add(Caption("Name", 0), 0, 0);
+            root.Controls.Add(name, 0, 1);
+        }
+        root.Controls.Add(Caption("Phrase, added as one line to the prompt", phrase.IsSet ? 0 : Dp(10)), 0, 2);
         root.Controls.Add(text, 0, 3);
-        root.Controls.Add(on, 0, 4);
+        if (!phrase.IsSet) root.Controls.Add(on, 0, 4);
         root.Controls.Add(error, 0, 5);
         root.Controls.Add(buttons, 0, 6);
         Controls.Add(root);

@@ -23,12 +23,28 @@ public static class Phrases
 {
     private static Guid StarterId(int number) => new(number, 0x5442, 0x5048, new byte[8]);
 
-    /// <summary>The phrase for steps of this kind, as the person left it. Null when it was removed.</summary>
-    public static PhraseRecord? Of(StepKind kind, BoardDocument board)
+    /// <summary>The kinds that have a set phrase, in the order they are shown.</summary>
+    public static readonly IReadOnlyList<StepKind> SetKinds = [StepKind.Scope, StepKind.Code, StepKind.Audit];
+
+    private static readonly Dictionary<StepKind, Guid> SetIds = new()
+        { [StepKind.Scope] = StarterId(5), [StepKind.Code] = StarterId(3), [StepKind.Audit] = StarterId(6) };
+
+    /// <summary>The kind this phrase is tied to, or None for one of the person's own.</summary>
+    public static StepKind KindOf(Guid id) => SetKinds.FirstOrDefault(k => SetIds[k] == id);
+
+    /// <summary>The wording a set phrase starts with.</summary>
+    public static string Original(StepKind kind) => kind switch
     {
-        int number = kind switch { StepKind.Scope => 5, StepKind.Code => 3, _ => 0 };
-        return number == 0 ? null : board.Phrases.Find(p => p.Id == StarterId(number) && !p.Removed);
-    }
+        StepKind.Scope => "Only scope this version. Ask me about anything unclear and do not guess. Do not change any code until I approve the scope.",
+        StepKind.Code => "Do not commit or push. Leave the changes for me to review.",
+        StepKind.Audit => "Audit this project for bugs, security problems, and code that is hard to maintain. "
+            + "List what you find by severity, with the file and line, and suggest a fix for each. Do not guess and do not change any code.",
+        _ => ""
+    };
+
+    /// <summary>The phrase for steps of this kind, as the person left it. Null for None.</summary>
+    public static PhraseRecord? Of(StepKind kind, BoardDocument board) =>
+        SetIds.TryGetValue(kind, out var id) ? board.Phrases.Find(p => p.Id == id) : null;
 
     /// <summary>
     /// What the list starts with. The ids are fixed and there is no stamp, so two devices that both add these end up
@@ -40,15 +56,19 @@ public static class Phrases
             new() { Id = StarterId(number), Name = name, Text = text, Order = number };
         yield return Starter(1, "Ask me before guessing", "Ask me about anything unclear before you start. Do not guess.");
         yield return Starter(2, "Run the tests when done", "Run the tests when you are done and fix anything that fails.");
-        yield return Starter(3, "Do not commit or push", "Do not commit or push. Leave the changes for me to review.");
         yield return Starter(4, "Plan first, no code changes", "Write a plan first. Do not change any code until I approve it.");
-        yield return Starter(5, "Scope Version prompt",
-            "Only scope this version. Ask me about anything unclear and do not guess. Do not change any code until I approve the scope.");
+        foreach (var kind in SetKinds) yield return new() { Id = SetIds[kind], Name = kind.ToString(), Text = Original(kind) };
     }
 
-    /// <summary>The phrases that were not removed, in list order.</summary>
-    public static List<PhraseRecord> Live(BoardDocument board) =>
-        board.Phrases.Where(p => !p.Removed).OrderBy(p => p.Order).ThenBy(p => p.Id).ToList();
+    /// <summary>The set phrases, one for each kind.</summary>
+    public static List<PhraseRecord> Set(BoardDocument board) => SetKinds.Select(k => Of(k, board)).OfType<PhraseRecord>().ToList();
+
+    /// <summary>The person's own phrases that were not removed, in list order.</summary>
+    public static List<PhraseRecord> Own(BoardDocument board) =>
+        board.Phrases.Where(p => !p.Removed && KindOf(p.Id) == StepKind.None).OrderBy(p => p.Order).ThenBy(p => p.Id).ToList();
+
+    /// <summary>All phrases in the order they have in a prompt: a set phrase goes before the person's own.</summary>
+    public static List<PhraseRecord> InPrompt(BoardDocument board) => [.. Set(board), .. Own(board)];
 
     /// <summary>True when the phrase is a line of the prompt, unchanged.</summary>
     public static bool IsIn(string prompt, string phrase) => Lines(prompt).Exists(l => l.Trim() == phrase);

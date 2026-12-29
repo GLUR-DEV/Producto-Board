@@ -36,17 +36,13 @@ public class StepKindTests
     }
 
     [Fact]
-    public void Phrases_on_by_default_are_added_once_and_a_removed_phrase_is_left_out()
+    public void The_set_phrase_goes_before_those_that_are_on_by_default()
     {
-        var live = Phrases.Live(_store.Snapshot());
+        var live = Phrases.Own(_store.Snapshot());
         _store.EditPhrase(live[0].Id, "Ask", "Ask me.", true);
-        _store.EditPhrase(live[2].Id, "Commit", Commit, true);
         using var vm = Open();
         Add(vm, "1.4", StepKind.Code);
-        Assert.Equal($"1.4 - Fix it\n\nAsk me.\n{Commit}", vm.Steps[0].Prompt);
-        _store.RemovePhrase(live[2].Id);
-        Add(vm, "1.4", StepKind.Code);
-        Assert.Equal("1.4 - Fix it\n\nAsk me.", vm.Steps[1].Prompt);
+        Assert.Equal($"1.4 - Fix it\n\n{Commit}\nAsk me.", vm.Steps[0].Prompt);
     }
 
     [Theory]
@@ -103,7 +99,7 @@ public class StepKindTests
         Assert.Equal(("1.4.2", "Code"), (vm.Steps[0].Version, vm.Steps[0].KindText));
 
         editor = vm.CreateStepEditor(vm.Steps[0].Id)!;
-        editor.Prompt = editor.Prompt.Replace("1.4.2 - Fix it", "Mine");
+        editor.Prompt = "Mine\n\nand more"; // replaced as a whole
         editor.Version = "1.5";
         Assert.StartsWith("Mine\n", editor.Prompt);
         editor.Version = "x";
@@ -111,7 +107,7 @@ public class StepKindTests
     }
 
     [Fact]
-    public void Choosing_a_kind_for_a_plain_step_creates_its_prompt_and_none_takes_it_back()
+    public void Choosing_a_kind_for_a_plain_step_creates_its_prompt_and_none_takes_only_the_phrase()
     {
         using var vm = Open();
         Add(vm, "1.4", StepKind.None);
@@ -121,7 +117,7 @@ public class StepKindTests
         editor.Kind = StepKind.Code;
         Assert.Equal($"1.6 - Fix it\n\n{Commit}", editor.Prompt);
         editor.Kind = StepKind.None;
-        Assert.Equal("", editor.Prompt);
+        Assert.Equal("1.6 - Fix it", editor.Prompt);
         Assert.True(editor.HasChanges); // the version
     }
 

@@ -11,20 +11,28 @@ public sealed partial class PhraseTick(PhraseRecord phrase) : ObservableObject
     public Guid Id => phrase.Id;
     public string Name => phrase.Name;
     public string Text => phrase.Text;
+
+    /// <summary>The kind it is tied to, or None for one of the person's own.</summary>
+    public StepKind Kind { get; } = Core.Phrases.KindOf(phrase.Id);
 }
 
 /// <summary>What was changed in the step editor. Null for a part that was not edited.</summary>
 public sealed record StepEdit(string? Text, string? Prompt, string? Version, StepKind? Kind);
 
-/// <summary>Edits the text and prompt of one step, and its version and kind.</summary>
+/// <summary>
+/// Edits the text and prompt of one step, and its version and kind. The first line of the prompt follows the version and
+/// text and the other way round, and the kind follows the phrases in the prompt and the other way round.
+/// </summary>
 public sealed partial class StepEditorViewModel : ObservableObject
 {
     private readonly BoardStore _store;
     private readonly string _oldText, _oldPrompt, _shownPrompt, _oldVersion;
     private readonly StepKind _oldKind;
     private readonly Func<StepEdit, bool> _save;
-    private string _promptVersion;   // the version that the prompt was last given
-    private string? _created;        // the prompt as it was filled in here, while the person has not touched it
+    private string _promptVersion;   // the last complete version, which is the one in the prompt
+    private string _seenPrompt;      // the prompt before the change that is being handled
+    private bool _linked;            // the first line of the prompt is the version and text
+    private bool _own;               // a change made here to keep the parts in step, not one of the person's
 
     [ObservableProperty] private string _text;
     [ObservableProperty] private string _prompt;
@@ -41,8 +49,10 @@ public sealed partial class StepEditorViewModel : ObservableObject
         (_store, _save) = (store, save);
         (_oldText, _oldPrompt, _oldVersion, _oldKind) = (step.Text, step.Prompt, step.Version, step.Kind);
         (_text, _prompt, _version, _kind, _promptVersion) = (step.Text, step.Prompt, step.Version, step.Kind, step.Version);
+        _seenPrompt = Lines(step.Prompt);
         HasVersionAndKind = hasGitHub || step.Version.Length > 0 || step.Kind != StepKind.None;
         ReloadPhrases();
+        _linked = Matches();
         if (addPrompt && step.Prompt.Length == 0) CreatePrompt();
         _shownPrompt = Prompt;
     }
@@ -50,62 +60,154 @@ public sealed partial class StepEditorViewModel : ObservableObject
     /// <summary>Also true for a step that got them before the repository was taken off the card, so they can be cleared.</summary>
     public bool HasVersionAndKind { get; }
 
-    /// <summary>The saved phrases. One is on while the prompt holds it as an unchanged line.</summary>
+    /// <summary>The person's own phrases. One is on while the prompt holds it as an unchanged line.</summary>
     public ObservableCollection<PhraseTick> Phrases { get; } = [];
 
-    private List<string> Texts => Phrases.Select(p => p.Text).ToList();
+    /// <summary>The phrases for Scope, Code and Audit. The one of the chosen kind is on. Empty when the step has no kind to choose.</summary>
+    public ObservableCollection<PhraseTick> SetPhrases { get; } = [];
+
+    private List<string> _setTexts = [];
+    private List<string> Texts => [.. _setTexts, .. Phrases.Select(p => p.Text)];
     public bool HasError => Error.Length > 0;
     public bool HasChanges => Normal(Text) != Normal(_oldText) || Normal(Prompt) != Normal(_shownPrompt)
         || Normal(Version) != _oldVersion || Kind != _oldKind;
 
-    partial void OnTextChanged(string value) => Error = "";
+    // ---- The first line and the step's version and text ---------------------
 
-    partial void OnPromptChanged(string value)
+    partial void OnTextChanged(string value)
     {
+        if (_own) return;
         Error = "";
-        RefreshTicks();
-    }
-
-    private void CreatePrompt() => Prompt = _created = StepPrompt.Create(_store.Snapshot(), _promptVersion, Normal(Text), Kind);
-
-    /// <summary>Changes made here to a prompt that was filled in here do not count as the person's own.</summary>
-    private void ChangePrompt(string next)
-    {
-        bool untouched = _created is not null && Normal(Prompt) == Normal(_created);
-        Prompt = next;
-        if (untouched) _created = next;
+        ShowTitle();
     }
 
     /// <summary>The prompt follows once the version is complete, not while it is being typed.</summary>
     partial void OnVersionChanged(string value)
     {
+        if (_own) return;
         Error = "";
         string version = Normal(value);
         if (version == _promptVersion || (version.Length > 0 && !StepPrompt.IsVersion(version))) return;
-        ChangePrompt(StepPrompt.ChangeVersion(Prompt ?? "", _promptVersion, version, _oldText, Text ?? ""));
         _promptVersion = version;
+        ShowTitle();
     }
 
-    /// <summary>Swaps the phrase of the old kind for that of the new one. An edited phrase is left.</summary>
+    private string Title => StepPrompt.FirstLine(_promptVersion, Normal(Text));
+
+    /// <summary>An empty prompt does not count, so typing a step's text never starts a prompt.</summary>
+    private bool Matches() => Split(_seenPrompt).First.Trim() is { Length: > 0 } first && first == Title;
+
+    /// <summary>Puts the version and text in the first line, unless the person made that something else.</summary>
+    private void ShowTitle()
+    {
+        if (!_linked)
+        {
+            _linked = Matches();
+            return;
+        }
+        string next = Title + Split(_seenPrompt).Tail;
+        if (!TooLong(next))
+        {
+            SetPrompt(next);
+            return;
+        }
+        Error = TooLongError;
+        _linked = false;
+    }
+
+    partial void OnPromptChanged(string value)
+    {
+        var (before, now) = (_seenPrompt, Lines(value));
+        _seenPrompt = now;
+        if (!_own && now != before)
+        {
+            Error = "";
+            ReadTitle(before, now);
+            ReadKind(now);
+        }
+        RefreshTicks();
+    }
+
+    /// <summary>
+    /// Takes the version and text from the first line when that is what the person edited. If the line was removed, or the
+    /// prompt was replaced, the step keeps its text and the two are apart until they are equal again.
+    /// </summary>
+    private void ReadTitle(string before, string now)
+    {
+        var (oldFirst, oldRest) = Split(before);
+        var (first, rest) = Split(now);
+        if (_linked && first.Trim() != oldFirst.Trim())
+        {
+            if (rest.TrimEnd() != oldRest.TrimEnd() || first.Trim().Length == 0) _linked = false;
+            else if ((HasVersionAndKind ? StepPrompt.ReadFirstLine(first) : ("", first.Trim())) is var (version, text))
+            {
+                if (text.Length > Limits.StepText) _linked = false;
+                else
+                {
+                    _promptVersion = version;
+                    Own(() => (Version, Text) = (version, text));
+                }
+            }
+        }
+        if (!_linked) _linked = Matches();
+    }
+
+    // ---- The kind and its phrase --------------------------------------------
+
+    /// <summary>Swaps the phrase of the old kind for that of the new one.</summary>
     partial void OnKindChanged(StepKind oldValue, StepKind newValue)
     {
-        Error = "";
+        if (!_own)
+        {
+            Error = "";
+            ShowKind(oldValue, newValue);
+        }
+        RefreshTicks();
+    }
+
+    private void ShowKind(StepKind from, StepKind to)
+    {
         string now = Prompt ?? "";
         if (Normal(now).Length == 0)
         {
-            if (newValue != StepKind.None) CreatePrompt();
+            if (to != StepKind.None) CreatePrompt();
             return;
         }
-        if (newValue == StepKind.None && _created is not null && Normal(now) == Normal(_created))
+        foreach (string text in _setTexts)
+            while (Core.Phrases.IsIn(now, text)) now = Core.Phrases.Remove(now, text);
+        if (Core.Phrases.Of(to, _store.Snapshot()) is { } phrase) now = Core.Phrases.Add(now, phrase.Text, Texts);
+        if (TooLong(now))
         {
-            (Prompt, _created) = ("", null); // back to a step without a prompt
-            return;
+            Error = TooLongError;
+            Own(() => Kind = from);
         }
-        var board = _store.Snapshot();
-        if (Core.Phrases.Of(oldValue, board) is { OnByDefault: false } old) now = Core.Phrases.Remove(now, old.Text);
-        if (Core.Phrases.Of(newValue, board) is { } phrase) now = Core.Phrases.Add(now, phrase.Text, Texts);
-        if (TooLong(now)) Error = TooLongError;
-        else ChangePrompt(now);
+        else SetPrompt(now);
+    }
+
+    /// <summary>The kind is that of the phrase in the prompt. With more than one, the kind it has stays, or else the first counts.</summary>
+    private void ReadKind(string prompt)
+    {
+        if (!HasVersionAndKind) return;
+        var found = prompt.Split('\n').Select(l => SetPhrases.FirstOrDefault(p => p.Text == l.Trim())?.Kind).OfType<StepKind>().ToList();
+        if (!found.Contains(Kind)) Own(() => Kind = found.FirstOrDefault());
+    }
+
+    // ---- The prompt ---------------------------------------------------------
+
+    private void CreatePrompt()
+    {
+        SetPrompt(StepPrompt.Create(_store.Snapshot(), _promptVersion, Normal(Text), Kind));
+        _linked = Matches();
+    }
+
+    private void SetPrompt(string next) => Own(() => Prompt = next);
+
+    private void Own(Action change)
+    {
+        bool before = _own;
+        _own = true;
+        try { change(); }
+        finally { _own = before; }
     }
 
     private static readonly string TooLongError = $"The prompt would be longer than {Limits.Prompt:N0} characters.";
@@ -116,31 +218,39 @@ public sealed partial class StepEditorViewModel : ObservableObject
     private void RefreshTicks()
     {
         foreach (var phrase in Phrases) phrase.IsOn = Core.Phrases.IsIn(Prompt ?? "", phrase.Text);
+        foreach (var phrase in SetPhrases) phrase.IsOn = phrase.Kind == Kind;
     }
 
     /// <summary>Call after a phrase was saved from the editor.</summary>
     public void ReloadPhrases()
     {
-        var live = Core.Phrases.Live(_store.Snapshot());
+        var board = _store.Snapshot();
+        var (own, set) = (Core.Phrases.Own(board), Core.Phrases.Set(board));
+        _setTexts = set.Select(p => p.Text).ToList();
         Phrases.Clear();
-        foreach (var phrase in live) Phrases.Add(new PhraseTick(phrase));
-        CanSavePhrase = live.Count < Limits.Phrases;
+        SetPhrases.Clear();
+        foreach (var phrase in own) Phrases.Add(new PhraseTick(phrase));
+        if (HasVersionAndKind)
+            foreach (var phrase in set) SetPhrases.Add(new PhraseTick(phrase));
+        CanSavePhrase = own.Count < Limits.Phrases;
         RefreshTicks();
     }
 
     public PhraseEditorViewModel CreatePhraseEditor() => new(_store, null);
 
-    /// <summary>Puts the phrase at the end of the prompt, or takes it out again.</summary>
+    /// <summary>Puts the phrase in the prompt, or takes it out again. A set phrase does so by choosing its kind.</summary>
     public void SetPhrase(PhraseTick phrase, bool on)
     {
-        string now = Prompt ?? "";
-        string next = on ? Core.Phrases.Add(now, phrase.Text, Texts) : Core.Phrases.Remove(now, phrase.Text);
-        if (on && TooLong(next))
+        if (phrase.Kind != StepKind.None)
         {
-            Error = TooLongError;
+            if (on) Kind = phrase.Kind;
+            else if (Kind == phrase.Kind) Kind = StepKind.None;
             return;
         }
-        Prompt = next;
+        string now = Prompt ?? "";
+        string next = on ? Core.Phrases.Add(now, phrase.Text, Texts) : Core.Phrases.Remove(now, phrase.Text);
+        Error = on && TooLong(next) ? TooLongError : "";
+        if (!HasError) SetPrompt(next);
     }
 
     public SaveResult Save()
@@ -162,4 +272,13 @@ public sealed partial class StepEditorViewModel : ObservableObject
     }
 
     private static string Normal(string? text) => (text ?? "").ReplaceLineEndings("\n").Trim();
+
+    private static string Lines(string? text) => (text ?? "").ReplaceLineEndings("\n");
+
+    /// <summary>The rest starts with its line break.</summary>
+    private static (string First, string Tail) Split(string prompt)
+    {
+        int end = prompt.IndexOf('\n');
+        return end < 0 ? (prompt, "") : (prompt[..end], prompt[end..]);
+    }
 }

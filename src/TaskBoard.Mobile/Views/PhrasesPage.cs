@@ -7,7 +7,7 @@ namespace TaskBoard.Mobile.Views;
 /// <summary>The saved phrases, opened from Settings: add, edit, move and delete. Every change is saved at once.</summary>
 public sealed class PhrasesPage : ContentPage
 {
-    private const string EditPhrase = "Edit", Up = "Move up", Down = "Move down", Remove = "Delete";
+    private const string EditPhrase = "Edit", Up = "Move up", Down = "Move down", Remove = "Delete", Restore = "Restore original";
 
     private readonly PhrasesViewModel _phrases;
     private bool _busy; // a double tap must not open two
@@ -19,6 +19,10 @@ public sealed class PhrasesPage : ContentPage
         BindingContext = phrases;
         BackgroundColor = Palette.Window;
 
+        var set = new VerticalStackLayout { Spacing = 14 }
+            .Bind(BindableLayout.ItemsSourceProperty, nameof(PhrasesViewModel.SetItems));
+        BindableLayout.SetItemTemplate(set, new DataTemplate(PhraseView));
+        static Label Heading(string text) => new() { Text = text, TextColor = Palette.Accent, FontAttributes = FontAttributes.Bold };
         var list = new VerticalStackLayout { Spacing = 14 }
             .Bind(BindableLayout.ItemsSourceProperty, nameof(PhrasesViewModel.Items));
         BindableLayout.SetItemTemplate(list, new DataTemplate(PhraseView));
@@ -34,7 +38,8 @@ public sealed class PhrasesPage : ContentPage
                 Padding = 16, Spacing = 16,
                 Children =
                 {
-                    new Label { Text = "Tick these under a prompt to add them at its end.", TextColor = Palette.TextMuted }, list, add
+                    new Label { Text = "Tick these under a prompt to add them to it.", TextColor = Palette.TextMuted },
+                    Heading("Set phrases, for the type of a step"), set, Heading("Your phrases"), list, add
                 }
             }
         };
@@ -66,6 +71,16 @@ public sealed class PhrasesPage : ContentPage
 
     private async Task ActionsAsync(PhraseRecord phrase)
     {
+        if (Phrases.KindOf(phrase.Id) != StepKind.None)
+        {
+            string[] choices = PhrasesViewModel.CanRestore(phrase) ? [EditPhrase, Restore] : [EditPhrase];
+            string? choice = await DisplayActionSheetAsync(phrase.Name, "Cancel", null, choices);
+            if (choice == EditPhrase) await EditAsync(phrase);
+            else if (choice == Restore && await DisplayAlertAsync($"Give \"{phrase.Name}\" its original wording?",
+                         "Prompts that already contain yours keep it.", "Restore", "Cancel"))
+                _phrases.Restore(phrase.Id);
+            return;
+        }
         int at = _phrases.Items.ToList().FindIndex(p => p.Id == phrase.Id);
         var actions = new List<string> { EditPhrase };
         if (at > 0) actions.Add(Up);
@@ -132,7 +147,7 @@ public sealed class PhraseEditorPage : ContentPage
         header.Add(cancel, 0);
         header.Add(new Label
         {
-            Text = phrase.IsNew ? "New phrase" : "Edit phrase", TextColor = Palette.Text, FontSize = 18,
+            Text = phrase.Heading, TextColor = Palette.Text, FontSize = 18,
             FontAttributes = FontAttributes.Bold, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center
         }, 1);
         header.Add(save, 2);
@@ -143,6 +158,12 @@ public sealed class PhraseEditorPage : ContentPage
             .Bind(Switch.IsToggledProperty, nameof(PhraseEditorViewModel.OnByDefault), BindingMode.TwoWay)
             .SemanticDescription("On by default"), 1);
 
+        var nameCaption = CardEditorPage.Caption("Name");
+        var name = new Entry { MaxLength = Limits.PhraseName, TextColor = Palette.Text, BackgroundColor = Palette.Field }
+            .Bind(Entry.TextProperty, nameof(PhraseEditorViewModel.Name), BindingMode.TwoWay)
+            .SemanticDescription("Name");
+        nameCaption.IsVisible = name.IsVisible = on.IsVisible = !phrase.IsSet;
+
         var form = new VerticalStackLayout
         {
             Padding = 16, Spacing = 6,
@@ -151,11 +172,8 @@ public sealed class PhraseEditorPage : ContentPage
                 new Label { TextColor = Palette.Error }
                     .Bind(Label.TextProperty, nameof(PhraseEditorViewModel.Error))
                     .Bind(IsVisibleProperty, nameof(PhraseEditorViewModel.HasError)),
-                CardEditorPage.Caption("Name"),
-                new Entry { MaxLength = Limits.PhraseName, TextColor = Palette.Text, BackgroundColor = Palette.Field }
-                    .Bind(Entry.TextProperty, nameof(PhraseEditorViewModel.Name), BindingMode.TwoWay)
-                    .SemanticDescription("Name"),
-                CardEditorPage.Caption("Phrase, added as one line at the end of the prompt"),
+                nameCaption, name,
+                CardEditorPage.Caption("Phrase, added as one line to the prompt"),
                 new Editor { MaxLength = Limits.PhraseText, HeightRequest = 120, TextColor = Palette.Text, BackgroundColor = Palette.Field }
                     .Bind(Editor.TextProperty, nameof(PhraseEditorViewModel.Text), BindingMode.TwoWay)
                     .SemanticDescription("Phrase"),

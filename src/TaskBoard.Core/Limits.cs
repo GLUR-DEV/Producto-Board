@@ -20,6 +20,15 @@ public static class Limits
     public static void Apply(PhraseRecord phrase)
     {
         static string Line(string? text, int max) => Cut((text ?? "").ReplaceLineEndings(" ").Trim(), max).Trim();
+        if (Core.Phrases.KindOf(phrase.Id) is var kind && kind != StepKind.None)
+        {
+            // A set phrase always exists, and only its text can differ. Every device works this out the same way, so it needs no new stamp.
+            string text = phrase.Removed ? "" : Line(phrase.Text, PhraseText);
+            (phrase.Name, phrase.Text) = (kind.ToString(), text.Length > 0 ? text : Core.Phrases.Original(kind));
+            (phrase.Removed, phrase.OnByDefault, phrase.Order) = (false, false, 0);
+            phrase.Stamp ??= "";
+            return;
+        }
         phrase.Name = phrase.Removed ? "" : Line(phrase.Name, PhraseName);
         phrase.Text = phrase.Removed ? "" : Line(phrase.Text, PhraseText);
         phrase.Stamp ??= "";

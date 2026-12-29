@@ -147,16 +147,16 @@ public class SyncClientTests
     public async Task PhrasesSyncBothWaysAndStartersAreNotDoubled()
     {
         await using var r = await Shared();
-        Assert.Equal(5, Phrases.Live(r.Phone.Snapshot()).Count);
+        Assert.Equal(3, Phrases.Own(r.Phone.Snapshot()).Count);
         r.Phone.AddPhrase("phone", "from the phone", true);
-        r.Pc.RemovePhrase(Phrases.Live(r.Pc.Snapshot())[0].Id);
+        r.Pc.RemovePhrase(Phrases.Own(r.Pc.Snapshot())[0].Id);
         await r.Sync();
         await r.RestartPhone(); // the removed starter must not come back
         await r.Sync();
         foreach (var s in new[] { r.Pc, r.Phone })
         {
-            var live = Phrases.Live(s.Snapshot());
-            Assert.Equal(5, live.Count);
+            var live = Phrases.Own(s.Snapshot());
+            Assert.Equal(3, live.Count);
             Assert.Equal("from the phone", live[^1].Text);
         }
     }

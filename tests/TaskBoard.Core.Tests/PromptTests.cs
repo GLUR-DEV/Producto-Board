@@ -39,20 +39,48 @@ public class PromptTests
     [Fact]
     public void PhrasesCanBeChangedMovedAndRemoved()
     {
-        List<PhraseRecord> Live() => Phrases.Live(_store.Snapshot());
-        Assert.Equal(5, Live().Count);
+        List<PhraseRecord> Live() => Phrases.Own(_store.Snapshot());
+        Assert.Equal(3, Live().Count);
         Assert.All(Live(), p => Assert.False(p.OnByDefault));
-        _store.MovePhrase(Live()[3].Id, up: true);
-        Assert.StartsWith("Plan", Live()[2].Name);
+        _store.MovePhrase(Live()[2].Id, up: true);
+        Assert.StartsWith("Plan", Live()[1].Name);
         Assert.True(_store.EditPhrase(Live()[0].Id, "x", "one\r\ntwo", true));
         Assert.Equal("one two", Live()[0].Text);
         var gone = Live()[0].Id;
         _store.RemovePhrase(gone);
         Assert.False(_store.EditPhrase(gone, "x", "y", false));
         Assert.DoesNotContain(Live(), p => p.Id == gone);
-        for (int i = 4; i < Limits.Phrases; i++) Assert.True(_store.AddPhrase($"n{i}", "t", false));
+        for (int i = 2; i < Limits.Phrases; i++) Assert.True(_store.AddPhrase($"n{i}", "t", false));
         Assert.False(_store.AddPhrase("full", "t", false));
-        Assert.Equal(Limits.Phrases, new BoardStore(_store.Snapshot(), StoreRole.Hub).Snapshot().Phrases.Count(p => !p.Removed));
+        Assert.Equal(Limits.Phrases, Phrases.Own(new BoardStore(_store.Snapshot(), StoreRole.Hub).Snapshot()).Count);
+    }
+
+    [Fact]
+    public void OnlyTheTextOfASetPhraseChanges()
+    {
+        PhraseRecord Audit() => Phrases.Of(StepKind.Audit, _store.Snapshot())!;
+        Assert.Equal(["Scope", "Code", "Audit"], Phrases.Set(_store.Snapshot()).Select(p => p.Name));
+        _store.RemovePhrase(Audit().Id);
+        Assert.False(Audit().Removed);
+        Assert.True(_store.EditPhrase(Audit().Id, "Mine", "Look closely.", true));
+        Assert.Equal(("Audit", "Look closely.", false), (Audit().Name, Audit().Text, Audit().OnByDefault));
+        _store.RestorePhrase(Audit().Id);
+        Assert.Equal(Phrases.Original(StepKind.Audit), Audit().Text);
+    }
+
+    [Fact]
+    public void SetPhrasesOfAnOlderBoardAreRepairedAndKeepTheirWording()
+    {
+        var old = _store.Snapshot();
+        old.Phrases.RemoveAll(p => Phrases.KindOf(p.Id) == StepKind.Audit);
+        var (scope, code) = (Phrases.Of(StepKind.Scope, old)!, Phrases.Of(StepKind.Code, old)!);
+        (scope.Name, scope.Text, scope.OnByDefault, scope.Stamp) = ("Scope Version prompt", "My scope.", true, "s1");
+        (code.Removed, code.Name, code.Text, code.Stamp) = (true, "", "", "s2");
+        var read = BoardSerializer.Deserialize(BoardSerializer.Serialize(old), new HybridClock("a1b2c3d4"), _ => ResourceKind.Path, new());
+        foreach (var board in new[] { new BoardStore(old, StoreRole.Hub).Snapshot(), new BoardStore(read, StoreRole.Client).Snapshot() })
+            Assert.Equal([("Scope", "My scope.", false, "s1"), ("Code", Phrases.Original(StepKind.Code), false, "s2"),
+                ("Audit", Phrases.Original(StepKind.Audit), false, "")],
+                Phrases.Set(board).Select(p => (p.Name, p.Text, p.OnByDefault, p.Stamp)));
     }
 
     [Fact]
@@ -126,7 +154,7 @@ public class PromptTests
         _store.SetStepQueued(copy.Id, copy.Steps[0].Id, true);
         var file = BoardSerializer.Deserialize(BoardSerializer.Serialize(_store.Snapshot(), forExport: true),
             new HybridClock("a1b2c3d4"), _ => ResourceKind.Path, new());
-        Assert.Equal(5, file.Phrases.Count);
+        Assert.Equal(6, file.Phrases.Count);
         var other = new BoardStore(BoardStore.CreateEmpty(), StoreRole.Hub);
         other.Import(file, cards: true, dailyTasks: false, schedule: false);
         Assert.Empty(PromptQueue.All(other.Snapshot())); // an import must not ask to run things

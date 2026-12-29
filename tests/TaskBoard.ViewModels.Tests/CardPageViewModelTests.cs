@@ -90,7 +90,7 @@ public class CardPageViewModelTests
         vm.AddStep("do it");
         var id = vm.Steps[0].Id;
         Assert.Equal("", vm.CreateStepEditor(id)!.Prompt); // plain Edit
-        var first = Phrases.Live(_store.Snapshot())[0];
+        var first = Phrases.Own(_store.Snapshot())[0];
         _store.EditPhrase(first.Id, first.Name, first.Text, onByDefault: true);
         var editor = vm.CreateStepEditor(id, addPrompt: true)!;
         Assert.Equal($"do it\n\n{first.Text}", editor.Prompt);

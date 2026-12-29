@@ -63,8 +63,8 @@ public sealed class Stamped<T>
 
 public sealed class BoardDocument
 {
-    /// <summary>5 added steps, 6 added folders, phrases and running prompts, 7 added medication, 8 added places and the version and kind of steps. An older app refuses the file, because it would drop them.</summary>
-    public const int CurrentVersion = 8;
+    /// <summary>5 added steps, 6 added folders, phrases and running prompts, 7 added medication, 8 added places and the version and kind of steps, 9 added the Audit kind. An older app refuses the file, because it would drop them.</summary>
+    public const int CurrentVersion = 9;
 
     public int Version { get; set; } = CurrentVersion;
     public string DeviceId { get; set; } = "";

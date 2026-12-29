@@ -29,8 +29,8 @@ public sealed class SyncState
 
 public sealed class SyncClient
 {
-    /// <summary>2 added steps, 3 added folders, phrases and running prompts, 4 added medication. A phone and PC that differ do not sync, because the older one would drop them.</summary>
-    public const int Protocol = 5;
+    /// <summary>2 added steps, 3 added folders, phrases and running prompts, 4 added medication, 5 places and the version and kind of steps, 6 the Audit kind. A phone and PC that differ do not sync, because the older one would drop them.</summary>
+    public const int Protocol = 6;
     private readonly BoardStore _store;
     private readonly ISyncTransport _transport;
     private readonly ITokenStore _tokens;

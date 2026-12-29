@@ -96,34 +96,20 @@ public sealed class StepEditorPage : ContentPage
         ItemsSource = StepPrompt.Kinds.ToList(), WidthRequest = 68, TextColor = Palette.Text, BackgroundColor = Palette.Field
     }.Bind(Picker.SelectedItemProperty, path, BindingMode.TwoWay).SemanticDescription("Prompt for");
 
+    private const double PhraseRow = 36;
+
+    /// <summary>The person's own phrases, which scroll, and in a narrow column at the right the one of each kind.</summary>
     private View PhrasesView()
     {
-        var ticks = new VerticalStackLayout();
-        BindableLayout.SetItemsSource(ticks, _step.Phrases);
-        BindableLayout.SetItemTemplate(ticks, new DataTemplate(() =>
+        VerticalStackLayout Ticks(System.Collections.IEnumerable phrases)
         {
-            // A label, not a CheckBox, because that one also reports the changes that come from typing in the prompt
-            var box = new Label { FontSize = 22, WidthRequest = 34, TextColor = Palette.Accent, VerticalOptions = LayoutOptions.Center }
-                .Bind(Label.TextProperty, nameof(PhraseTick.IsOn), convert: (bool on) => on ? "\u2611" : "\u2610")
-                .Bind(SemanticProperties.DescriptionProperty, nameof(PhraseTick.IsOn), convert: (bool on) => on ? "On" : "Off");
-            var row = new HorizontalStackLayout
-            {
-                HeightRequest = 40,
-                Children =
-                {
-                    box, new Label { TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center }.Bind(Label.TextProperty, nameof(PhraseTick.Name))
-                }
-            };
-            var tap = new TapGestureRecognizer();
-            tap.Tapped += (_, _) =>
-            {
-                if (row.BindingContext is PhraseTick phrase) _step.SetPhrase(phrase, !phrase.IsOn);
-            };
-            row.GestureRecognizers.Add(tap);
-            return row;
-        }));
+            var ticks = new VerticalStackLayout();
+            BindableLayout.SetItemsSource(ticks, phrases);
+            BindableLayout.SetItemTemplate(ticks, new DataTemplate(PhraseTickView));
+            return ticks;
+        }
 
-        var save = CardEditorPage.SmallButton("Save new phrase", Palette.Column)
+        var save = CardEditorPage.SmallButton("+ New", Palette.Column).SemanticDescription("Save new phrase")
             .Bind(IsVisibleProperty, nameof(StepEditorViewModel.CanSavePhrase));
         save.Clicked += async (_, _) =>
         {
@@ -134,14 +120,46 @@ public sealed class StepEditorPage : ContentPage
             _step.ReloadPhrases();
         };
         var heading = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
-        heading.Add(new Label { Text = "Phrases to add at the end", TextColor = Palette.TextMuted, FontSize = 13, VerticalOptions = LayoutOptions.Center }, 0);
+        heading.Add(Heading("Phrases to add at the end"), 0);
         heading.Add(save, 1);
-        return new VerticalStackLayout
+
+        var parts = new Grid
         {
-            Padding = new Thickness(16, 8, 16, 12), Spacing = 4,
-            // About three and a half rows, so it is seen that there are more
-            Children = { heading, new ScrollView { Content = ticks, MaximumHeightRequest = 140 } }
+            Padding = new Thickness(16, 8, 16, 12), RowSpacing = 4,
+            RowDefinitions = { new(GridLength.Auto), new(new GridLength(3 * PhraseRow)) },
+            ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }
         };
+        parts.Add(heading, 0, 0);
+        parts.Add(new ScrollView { Content = Ticks(_step.Phrases) }, 0, 1);
+        if (!_step.HasVersionAndKind) return parts;
+        var line = new BoxView { WidthRequest = 1, Color = Palette.CardBorder, Margin = new Thickness(10, 0) };
+        parts.Add(line, 1, 0);
+        parts.SetRowSpan(line, 2);
+        parts.Add(Heading("Type"), 2, 0);
+        parts.Add(Ticks(_step.SetPhrases), 2, 1);
+        return parts;
+
+        static Label Heading(string text) => new() { Text = text, TextColor = Palette.TextMuted, FontSize = 13, VerticalOptions = LayoutOptions.Center };
+    }
+
+    private View PhraseTickView()
+    {
+        // A label, not a CheckBox, because that one also reports the changes that come from typing in the prompt
+        var box = new Label { FontSize = 22, WidthRequest = 34, TextColor = Palette.Accent, VerticalOptions = LayoutOptions.Center }
+            .Bind(Label.TextProperty, nameof(PhraseTick.IsOn), convert: (bool on) => on ? "\u2611" : "\u2610")
+            .Bind(SemanticProperties.DescriptionProperty, nameof(PhraseTick.IsOn), convert: (bool on) => on ? "On" : "Off");
+        var name = new Label { TextColor = Palette.Text, VerticalOptions = LayoutOptions.Center, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation }
+            .Bind(Label.TextProperty, nameof(PhraseTick.Name));
+        var row = new Grid { HeightRequest = PhraseRow, ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+        row.Add(box, 0);
+        row.Add(name, 1);
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) =>
+        {
+            if (row.BindingContext is PhraseTick phrase) _step.SetPhrase(phrase, !phrase.IsOn);
+        };
+        row.GestureRecognizers.Add(tap);
+        return row;
     }
 
     private async Task SaveAsync()

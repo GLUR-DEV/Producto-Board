@@ -9,7 +9,10 @@ public sealed partial class PhrasesViewModel : ObservableObject, IDisposable
     private readonly BoardStore _store;
     private readonly Action<Action> _onUi;
 
-    /// <summary>Copies of the stored phrases, in list order.</summary>
+    /// <summary>Copies of the phrases for Scope, Code and Audit.</summary>
+    [ObservableProperty] private IReadOnlyList<PhraseRecord> _setItems = [];
+
+    /// <summary>Copies of the person's own phrases, in list order.</summary>
     [ObservableProperty] private IReadOnlyList<PhraseRecord> _items = [];
     [ObservableProperty] private bool _canAdd = true;
     private bool _disposed;
@@ -26,14 +29,23 @@ public sealed partial class PhrasesViewModel : ObservableObject, IDisposable
     private void Refresh()
     {
         if (_disposed) return;
-        var items = Phrases.Live(_store.Snapshot());
+        var board = _store.Snapshot();
+        var (items, set) = (Phrases.Own(board), Phrases.Set(board));
         CanAdd = items.Count < Limits.Phrases;
         // Most changes to the board are not about phrases, and must not rebuild the list
-        if (!items.Select(p => (p.Id, p.Stamp)).SequenceEqual(Items.Select(p => (p.Id, p.Stamp)))) Items = items;
+        static bool Same(IReadOnlyList<PhraseRecord> a, IReadOnlyList<PhraseRecord> b) =>
+            a.Select(p => (p.Id, p.Stamp)).SequenceEqual(b.Select(p => (p.Id, p.Stamp)));
+        if (!Same(set, SetItems)) SetItems = set;
+        if (!Same(items, Items)) Items = items;
     }
 
     public void Move(Guid id, bool up) => _store.MovePhrase(id, up);
     public void Remove(Guid id) => _store.RemovePhrase(id);
+
+    /// <summary>Gives a set phrase its original wording.</summary>
+    public void Restore(Guid id) => _store.RestorePhrase(id);
+    public static bool CanRestore(PhraseRecord phrase) =>
+        Phrases.KindOf(phrase.Id) is var kind && kind != StepKind.None && phrase.Text != Phrases.Original(kind);
 
     /// <summary>An editor for a new phrase (null) or an existing one.</summary>
     public PhraseEditorViewModel CreateEditor(PhraseRecord? phrase = null) => new(_store, phrase);
@@ -60,6 +72,10 @@ public sealed partial class PhraseEditorViewModel : ObservableObject
         (_store, _before, _name, _text, _onByDefault) = (store, before, before?.Name ?? "", before?.Text ?? "", before?.OnByDefault ?? false);
 
     public bool IsNew => _before is null;
+
+    /// <summary>The phrase for Scope, Code or Audit: only its text can be changed.</summary>
+    public bool IsSet => _before is not null && Phrases.KindOf(_before.Id) != StepKind.None;
+    public string Heading => IsNew ? "New phrase" : IsSet ? $"Edit {_before!.Name} phrase" : "Edit phrase";
     public bool HasError => Error.Length > 0;
     public bool HasChanges =>
         (Clean(Name), Clean(Text), OnByDefault) != (_before?.Name ?? "", _before?.Text ?? "", _before?.OnByDefault ?? false);
@@ -73,9 +89,10 @@ public sealed partial class PhraseEditorViewModel : ObservableObject
         if (name.Length == 0) return Fail("Please enter a name.");
         if (text.Length == 0) return Fail("Please enter the phrase.");
         // Two phrases with one text could not be told apart in a prompt
-        var others = Phrases.Live(_store.Snapshot()).FindAll(p => p.Id != _before?.Id);
+        var board = _store.Snapshot();
+        var others = Phrases.InPrompt(board).FindAll(p => p.Id != _before?.Id);
         if (others.Exists(p => p.Text == text)) return Fail("You already have this phrase.");
-        if (others.Exists(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return Fail("You already have a phrase with this name.");
+        if (!IsSet && others.Exists(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return Fail("You already have a phrase with this name.");
 
         if (_before is null)
             return _store.AddPhrase(name, text, OnByDefault) ? SaveResult.Saved : Fail($"You can save up to {Limits.Phrases} phrases.");
